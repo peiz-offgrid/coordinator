@@ -41,7 +41,7 @@ class TestStartGuards(unittest.TestCase):
         git("-C", str(repo), "worktree", "add", "-q", "-b", "task", str(worktree))
         return repo, worktree
 
-    def start(self, cwd, *flags: str, listed_delegate: dict, delegate: dict, screen: str = ""):
+    def start(self, cwd, *flags: str, listed_delegate: dict, delegate: dict, screen: str = "", env_seconds: str = "0"):
         """Run delegate_start.py d1 against a fake hc whose new terminal t2 is listed as listed_delegate and got as
         delegate, and whose `hc read` prints screen. Every hc call is logged to self.calls."""
         self.screen.write_text(screen)
@@ -60,7 +60,8 @@ case "$1" in
 esac
 """)
         return self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "t", "--cwd", str(cwd),
-                                  "--brief", str(self.brief), *flags, env_extra={"HC_TERMINAL_ID": "t1"})
+                                  "--brief", str(self.brief), *flags,
+                                  env_extra={"HC_TERMINAL_ID": "t1", "COORDINATOR_FAILURE_WATCH_SECONDS": env_seconds})
 
     def start_pi(self, cwd, *flags: str):
         return self.start(cwd, "--model", "anthropic/claude-sonnet-5-5", *flags,
@@ -114,6 +115,32 @@ esac
         allowed = self.start_pi(repo, "--in-main-checkout")
         self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
         self.assertIn(f"--cwd {repo.resolve()}", self.hc_run_line())
+
+    def test_a_model_pi_does_not_list_is_refused_before_anything_starts(self):
+        self.sb.write_stub("pi", "echo 'provider model'; echo 'openai-codex gpt-6.2-sol'\n")
+        plain = self.sb.root / "notes-folder"
+        plain.mkdir()
+        refused = self.start(plain, "--model", "openai-codex/gpt-6.2-luna",
+                             listed_delegate={"address": "t2", "agent": "pi", "status": "working"},
+                             delegate=make_terminal("t2", "d1", "demo", "working"))
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn("pi lists no model openai-codex/gpt-6.2-luna", refused.stderr)
+        self.assertIn("openai-codex/gpt-6.2-sol", refused.stderr)
+        self.assertFalse(any(line.startswith("run ") for line in self.calls.read_text().splitlines()))
+
+    def test_a_delegate_that_errors_in_its_first_seconds_is_closed_and_not_recorded(self):
+        plain = self.sb.root / "notes-folder"
+        plain.mkdir()
+        failing = make_terminal("t2", "d1", "demo", "working")
+        failing["status"] = {"app": "pi", "state": "error", "msg": "The model is not supported"}
+        started = self.start(plain, listed_delegate={"address": "t2", "agent": "pi", "status": "working"},
+                             delegate=failing, env_seconds="5")
+        self.assertEqual(started.returncode, delegate_start.FAILED_AT_START, started.stdout + started.stderr)
+        self.assertIn("d1 failed right after it started: The model is not supported", started.stderr)
+        calls = self.calls.read_text().splitlines()
+        self.assertIn("kill t2", calls)
+        self.assertIn("rm t2", calls)
+        self.assertFalse(list((self.sb.state_dir / "delegates").glob("*.json")))
 
     def test_a_linked_worktree_and_a_folder_outside_git_start_without_the_flag(self):
         _, worktree = self.make_repo()

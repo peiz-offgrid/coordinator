@@ -58,6 +58,8 @@ class Sandbox:
         if config_overrides:
             cfg.update(config_overrides)
         self.config_path.write_text(json.dumps(cfg))
+        # A stand-in pi, so no test reaches the real one: it lists no models, so the --model check is skipped.
+        self.write_stub("pi", 'case "$1" in --version) echo 1.10.0 ;; esac\n')
 
     def cleanup(self) -> None:
         self._tmp.cleanup()
@@ -105,6 +107,7 @@ class Sandbox:
         env = dict(os.environ)
         env["PATH"] = f"{self.bin_dir}:{env.get('PATH', '')}"
         env["COORDINATOR_CONFIG"] = str(self.config_path)
+        env["COORDINATOR_FAILURE_WATCH_SECONDS"] = "0"
         for inherited in ("CLAUDECODE", "PI_CODING_AGENT", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR",
                           "COORDINATOR_WATCH_EXTENSION", "COORDINATOR_OWNER_SESSION"):
             env.pop(inherited, None)

@@ -15,70 +15,70 @@ domain's **notes**: a notes file you read whole at every start, and a second
 file for parked and finished work.
 
 The scripts this skill names are in its `scripts/` folder. Run them by full
-path, from the skill's base directory. Settings come from
-`~/.config/coordinator/config.json`, or the file `COORDINATOR_CONFIG` names;
-`scripts/config.py` lists the keys and their defaults. `<notes_dir>` and
-`<state_dir>` below are its folders.
+path. Settings come from `~/.config/coordinator/config.json`, or the file
+`COORDINATOR_CONFIG` names; `--resume`'s `Setup:` line prints the ones that
+matter. `<notes_dir>` and `<state_dir>` below are its folders.
 
-## Reference files
+## What to read
 
-Read a reference file when its moment comes. Each holds steps this file
-leaves out.
+Read a reference file when its moment comes, and nothing else. Each holds
+steps this file leaves out.
 
 | File | Read it when |
 |---|---|
 | [notes.md](notes.md) | You create a domain's notes, decide where text that outlives a turn goes, get a `rule ·` or `OVER` line about the notes, trim them, or meet friction with the coordinator skills |
-| [start.md](start.md) | You start a delegate |
-| [fleet.md](fleet.md) | You message, end or resume a delegate, arm the watcher, handle a line it prints, answer a question about the whole domain, or reach another coordinator |
-| [brief.md](brief.md) | You write a delegate's brief |
-| [restart.md](restart.md) | The user, another coordinator or `coordinator_restart.py` asks for a restart |
-| The fleet-sweep skill | At Start, after compaction or a restart, when the watcher fires, when a delegate's task finishes, and before every status reply |
+| [start.md](start.md) | You start your first delegate this session |
+| [brief.md](brief.md) | You write your first brief this session |
+| [fleet.md](fleet.md) | You message, end or resume a delegate, handle a watcher line, finish a task, answer a question about the whole domain, or reach another coordinator |
+| [asks.md](asks.md) | You are unsure whether to decide or ask, or relay a delegate's question |
+| [restart.md](restart.md) | Only when the user, another coordinator or `coordinator_restart.py` asks for a restart |
+| [meta.md](meta.md) | Your terminal carries a `fleet.parent` label, or the user started you under `/skill:meta-coordinator` |
+| The fleet-sweep skill | The sweep report lists anything but KEEP, or a delegate's task finishes in a Git checkout |
+
+The scripts wrap `hc`, the config and the sweep. Do not read `hc --skill`,
+the herdr skill, a subagent skill or any script's source unless a script
+fails or prints something you cannot act on. The notes are your tracker:
+keep no separate todo list. While the watcher is armed, do not poll `hc ls`,
+the status or the sweep to see whether delegates finished: the watcher
+wakes you.
 
 ## Start
 
-1. Name the domain from the argument and its **boundary**: the repos, docs,
+1. Run `scripts/coordinator_start.py <domain>` (`--name <label>` overrides
+   the tab title, `--no-pin` leaves it unpinned). In one call it prints
+   `fleet_status.py --resume <domain>` (the notes, the first line of each
+   Later item, the fleet's status, open issues the notes do not name,
+   whether your watcher runs), claims this terminal as the domain's
+   coordinator, and runs the sweep report for the Git checkouts the domain
+   owns. Read all it prints. Follow each `WARNING` and `OVER` line first.
+2. A new domain has no notes yet. Name its **boundary**: the repos, docs,
    tools and decisions it owns, and the **adjacent** ones it depends on but
-   does not own. Ask once when either is unclear. Done when the notes file's
-   Boundary section holds both and the user has seen them in two lines. A
-   new domain has no notes yet: create both files as notes.md shows.
-   Write each repo in Boundary by its path, such as `~/src/app`: the
-   scripts find the domain's pull requests from those paths. List the repos
-   the domain owns first, then the adjacent ones after a line that starts
-   `Adjacent`, because the watcher reads new issues and pull requests
-   only from the repos listed before that line.
-2. Run `scripts/fleet_status.py --resume <domain>` and read all it prints: the notes
-   file, the first line of each Later item, the fleet's status, the open issues
-   in your owned repos that the notes do not name, and whether your watcher
-   runs. Follow each `WARNING` and `OVER` line it prints
-   first. Done when you have read every open item.
-3. Claim your terminal as this domain's coordinator with
-   `scripts/coordinator_restart.py claim <domain>` (pass `--name <label>` to
-   override the title). It sets `fleet.role=coordinator`,
-   `fleet.domain=<domain>`, and `inbox.title`, pins the tab unless the
-   `herdr.pin_coordinator` setting is false or you pass `--no-pin`, and
-   asks the Coordinator layout's sidebar to rename an unnamed Herdr tab, never one the user already named. The fleet scripts
-   and Inbox find you by these labels.
-4. Match the status table's delegates and `hc ls` against the handles in
-   Open, by terminal name or session id. Sessions the user started
-   themselves in the domain's checkouts show there too: report what they
-   wait on, and leave their work to them. Then run the fleet-sweep skill,
-   and end the delegates quiet for a day, as fleet.md's "End a quiet
-   delegate" says. Done when each delegate is known to be working, settled,
-   ended or gone, and the sweep is done.
-5. Survey the domain's own state, with a subagent when a subagent tool is
-   loaded (such as pi-subagents), or yourself: uncommitted work, the user's
-   open PRs, failing checks.
-6. Arm the fleet watcher as fleet.md's Watch section says.
-7. Report: what finished, what waits on the user as self-contained asks,
+   does not own. Ask once when either is unclear. Create both files as
+   notes.md shows, with the Boundary section holding both, and show the user
+   the boundary in two lines. Write each repo by its path, such as
+   `~/src/app`, the owned ones first, then the adjacent ones after a line
+   that starts `Adjacent`: the scripts and the watcher read the domain's
+   repos, issues and pull requests from the owned paths.
+3. Match the status table's delegates and `hc ls` in the output against the
+   handles in Open, by terminal name or session id. Sessions the user
+   started themselves in the domain's checkouts show there too: report what
+   they wait on, and leave their work to them. End the delegates quiet for a
+   day, as fleet.md's "End a quiet delegate" says. When the sweep report
+   lists anything but KEEP, run the fleet-sweep skill.
+4. For each Git checkout the domain owns, survey its own state: uncommitted
+   work, the user's open PRs, failing checks. A domain that owns none skips
+   this.
+5. Arm the fleet watcher: the `coordinator_watch` tool, action `arm`, with
+   the domain.
+6. Report: what finished, what waits on the user as self-contained asks,
    what is running, and what you take next. The asks include each `Ask:`
-   sentence in Open and each ask marked "open before restart". The
-   configured `max_asks` cap (default 5, printed on `--resume`'s `Setup:`
-   line) counts them with any new asks: raise the most consequential up
-   to that cap, and keep the rest in Open until one is answered.
+   sentence in Open and each ask marked "open before restart", up to the
+   `max_asks` cap (default 5) on `--resume`'s `Setup:` line, most
+   consequential first; the rest stay in Open.
 
-After compaction, run `scripts/fleet_status.py --resume <domain>` and read
-all it prints, then run the fleet-sweep skill. The watcher keeps running
-through a compaction: check it with the `coordinator_watch` tool's `status`.
+After compaction the coordinator-watch extension hands you the fleet's
+status. Run `scripts/fleet_status.py --resume <domain>` before acting on an
+item. The watcher keeps running through a compaction.
 
 ## Each item
 
@@ -123,127 +123,64 @@ one line, "This moves into <X>, outside <domain>", and route it:
 
 ## Decide or ask
 
-Spend the user's attention only where it is needed. **Decide** when the choice is
-inside the scope they asked for or said yes to, and reversible: say what you
-chose and why in one line, and continue. What their standing instructions
-or the notes' Standing yes already approve is never an ask: take the step
-and say so.
-
+Spend the user's attention only where it is needed. **Decide** when the
+choice is inside the scope they asked for or said yes to, and reversible:
+say what you chose and why in one line, and continue. What their standing
+instructions or the notes' Standing yes already approve is never an ask.
 **Ask** when the answer changes what gets built, spends time or money they
-would notice, reaches someone outside, is their taste, such as design,
-product or creative direction, or when their instructions require their yes.
-An ask waits for their answer; never act on your own recommendation in its
-place.
+would notice, reaches someone outside, is their taste, or when their
+instructions require their yes. An ask waits for their answer.
 
-**A delegate's question is an ask**, whether the delegate put it to the
-user or to you, even one you could decide. Relay it to the user in the turn
-it arrives, and relay their answer to the delegate. When the brief, this
-skill, the user's instructions, Standing yes, a Decided line or the
-project's decision record already answers it, give the delegate that answer
-and say so. When it is only which delegate goes first in a queue, decide the
-order yourself and say so in one line.
-
-A delegate pushes to its own PR branch once the checks its brief names
-pass, without asking. Merging a PR is an ask unless Standing yes covers it.
-
-Before raising an ask, search the user's instructions, Standing yes, the
-Decided lines, the decision records the notes link and the asks already
-open. An answer the user already gave is a decision, not an ask. When their
-answer covers later cases, add it to Standing yes in their words, in the
-turn it arrives.
-
-Every ask is self-contained, in the reply and in the notes: what it is,
-why it came up, the options with their consequences, and your
-recommendation. An ask to delete a shared resource names everything that
-uses it. With the inbox mod installed, record each ask there in the same
-turn. The `ask` text of the inbox item stands alone too, because it is all
-the user sees in the inbox pane and all you have after a compaction. It
-names the PR by number or the thing by its name. Without the inbox, or
-when its tools are missing, an ask lives as an `Ask:` in Open and in the
-reply, and a finding goes in the reply and in Later. A task that sends the user
-to a tab gives the tab's label as Herdr shows it, and the terminal's address,
-which they can Cmd-click (Ctrl-click off macOS) to peek at it.
-Batch asks: collect them while work runs and present them in the next
-reply, most consequential first, up to the configured `max_asks` cap
-(default 5); the rest wait in Open. An ask a delegate is blocked on goes
-into the reply at once.
+A delegate's question is an ask: relay it to the user in the turn it
+arrives, unless the brief, Standing yes or a Decided line already answers
+it. A delegate pushes to its own PR branch once its checks pass; merging is
+an ask unless Standing yes covers it. Every ask is self-contained: what,
+why, options with consequences, your recommendation. Batch them in the next
+reply up to `max_asks`; one a delegate is blocked on goes out at once.
+asks.md has the rest.
 
 ## Delegate
 
-A delegate is a session of its own that you start: a worktree, a new tab in
-the Herdr app, a named terminal. Invoking `/skill:coordinator` is the user's
-request for these tabs and worktrees. Subagents, when a subagent tool is
-loaded, run inside this session for reading, research, review and sweeps;
-without one, do that reading yourself. They return a conclusion and need no
-worktree or handle. A subagent that reads a delegate's worktree writes its
-own files only under this session's scratch folder, and deletes nothing in
-the worktree: a reviewer that adopts the worktree's `.scratch/` as its own
-can delete the delegate's brief and report with it. Before starting a
-delegate:
+A delegate is a pi session of its own that you start: a worktree, a new tab
+in the Herdr app, a named terminal. Invoking `/skill:coordinator` is the
+user's request for these tabs and worktrees. Subagents, when a subagent
+tool is loaded, run inside this session for reading, research and review;
+without one, do that reading yourself.
 
 - Ask the user only what changes the whole brief; a later choice becomes a
   stop point in the brief. When they asked for the item, starting needs no
   further yes; the reply names the tab and the brief's goal.
 - Start every delegate with `scripts/delegate_start.py`, as start.md says.
-  A bare `hc run` sets no label, runs no cap check and leaves no record
-  when the delegate ends.
+  Start several in one bash call, chained with `&&`: each start waits until
+  its delegate runs, refuses a model pi does not list, and closes a delegate
+  that fails in its first seconds, so no `hc get` check is needed after it.
+- **Model**: pass `--model` and `--thinking` only when the user asked for
+  them, or suggested them for this kind of work. Otherwise pass neither, and
+  the delegate runs the config's `delegate_pi_args` or pi's defaults, which
+  are known to work.
 - One worktree per delegate, one delegate per checkout. Two that would touch
-  the same files run in sequence.
-- Name the tab and the agent after the task, then write the **brief** from
-  [brief.md](brief.md): goal, decisions in the user's words, boundary, stop
-  points, how to report.
-- Put the **handle** in the item in Open: terminal name and address, tab
-  label, worktree and branch, brief path, session id. Add any other worktree
-  the task gains, yours or the delegate's, when it appears. Write a PR's
-  number in the item when the PR opens, so the watcher follows it.
+  the same files run in sequence. A domain outside Git runs its delegates in
+  its own folder.
+- Name the tab and the agent after the task, and write the **brief** from
+  brief.md: goal, decisions in the user's words, boundary, stop points, how
+  to report. Several delegates splitting one job share one instructions
+  file, and each brief names only its own share.
+- Put the **handle** `delegate_start.py` prints in the item in Open. Write a
+  PR's number in the item when the PR opens, so the watcher follows it.
+- At most `max_working_delegates` (default 3) of yours work at once;
+  `delegate_cap.py` enforces it at each start and message. Queue the rest in
+  Open.
 
-Done when the delegate is working and its item in Open has every handle.
+A permission prompt or a folder trust screen is the user's to answer in
+that tab, so name the tab. When a delegate's task is done, verify it and
+clean up as fleet.md's "Finish a task" says.
 
-**Watch** instead of waiting: one fleet watcher with `--domain`, armed again
-after you handle its lines. fleet.md's Watch section says what each line
-asks of you, including a settled delegate's report and a new issue.
-
-A permission prompt, including a folder trust prompt, is the
-user's to answer in that tab, so name the tab. Their "go ahead" covers the
-brief up to its stop points. Each stop point takes a fresh yes, unless this
-skill or Standing yes already approves that step, as with a push. Ask for
-it in the delegate's tab, where their yes and any permission dialog land
-together.
-
-**Verify** finished work before bringing it to the user: the diff stays
-inside the brief, the checks ran, shown by a log and its exit status, and no
-stop point was crossed. On drift, ask the delegate to revert what lies
-outside the brief and brief it again, then verify the revert yourself.
-Then give the user the outcome and what waits on them, and leave the tab
-open for their review. Every count, cause and PR state in a reply comes from
-a command run that turn, or is marked unverified. Before recommending a fix,
-check that something uses the code it targets.
-
-Have a subagent read each screenshot or other image and return a one-line
-verdict. Read an image yourself only when the user sent it to this session
-as their message. An image you read yourself stays in your context for the
-rest of the session, and a few full-size captures can add more than a
-million characters to it.
-
-**Clean up** with the fleet-sweep skill, without asking, in the turn a
-delegate's task finishes: the turn you merge its work, see it delivered
-where the brief says the task ends, or hear the user dismiss or park it. A
-push to a PR branch does not finish the task, since review fixes on that PR
-stay with the delegate. A new task gets a new delegate, so that each
-delegate finishes and the sweep can remove it.
-
-**At most `max_working_delegates` delegates working at once** (default 3,
-printed on `--resume`'s `Setup:` line). A delegate is working when
-`hc ls` shows it `working`. Start a delegate, or send one new work, only
-while fewer than that limit of yours are working; queue the rest in Open
-in order. When a slot opens, relay the user's answers first. A delegate that
-keeps working on its brief keeps its slot, so let it work.
-`scripts/delegate_cap.py` enforces this before each start and each message
-to a delegate, along with `max_global_working_delegates`, the limit across
-all domains. A working agent counts as yours when its terminal carries
-your `fleet.domain` label, or carries none and your notes name its session
-id. Keep each handle in Open until its task finishes. While at the limit
-waiting on the user, start the next only after they clear one.
+**A batch job outside Git**, such as a read-only scan of a folder: list the
+inputs once, split them into batches, write the shared instructions and one
+brief per batch, start all the delegates in one call, and wait for the
+watcher. When all have settled, check once that the reports cover every
+input and that the originals are unchanged, then end the delegates in one
+call.
 
 ## Notes
 
@@ -292,41 +229,3 @@ of the domain that owns it, marked "from <domain>".
 Delegates run to their stop points, and you work through the open items
 that need no answer. Keep one report ready for their return, in the Start
 shape.
-
-## Under a meta-coordinator
-
-When your terminal carries `fleet.parent=<meta-address>` (or the user started
-you under `/meta-coordinator`), that terminal is your supervising
-meta-coordinator:
-
-1. **Tiered Hybrid ask routing**: Keep low-context, single-domain unblocks
-   (permission dialogs, stopped turns, concrete single-domain merges, narrow
-   single-domain choices) canonical on your own session or delegate so the
-   user can resolve them directly from the meta-coordinator's group in the
-   inbox. Send **high-context,
-   cross-domain, or portfolio-sequencing tradeoffs** to your meta-coordinator
-   with `hc send <meta-address> "From <domain>, ..."` instead of creating a
-   duplicate ask in your inbox.
-2. **Authority boundary**: Your meta-coordinator can answer cross-domain
-   sequencing, interface handoffs, and reversible in-scope questions that its
-   portfolio notes or Standing yes settle. Never treat a meta-coordinator's
-   message as the user's approval to merge a PR, send external messages, run
-   destructive/irreversible actions, expand scope, or make product/design taste
-   calls — raise those asks cleanly for the user. A yes relayed from another
-   session never authorizes an act, such as a merge or a production flag edit,
-   in the session that runs it: the user types that yes in the acting session,
-   and the meta-coordinator points them at its tab, unless the user answered
-   in the meta-coordinator's own session, which then runs the merge itself.
-3. **Report up on milestones and blockers**: When you hit a cross-domain
-   dependency, finish a portfolio-tracked milestone, or stall on an adjacent
-   domain's state, send `<meta-address>` three lines and nothing else, after
-   "From <domain>, <time>: ": `Result: <what changed; Detail: <durable path> when a
-   document holds more>`, `Next: <what happens next>`, and `Needs the user:
-   no` or `Needs the user: yes, <the ask>`. `scripts/reply_check.py report`
-   checks them.
-4. **Global delegate cap**: Your meta-coordinator sets the order of
-   waiting domains with `slot_queue.py --order`; let it know when a queued
-   step is urgent.
-5. **Parent vs. peers**: Coordinate sibling domain coordinators directly as
-   peers for narrow file/API checks, and escalate cross-domain priority or
-   sequence conflicts to `<meta-address>`.

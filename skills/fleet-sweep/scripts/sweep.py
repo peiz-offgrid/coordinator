@@ -245,6 +245,13 @@ def known_worktree_paths():
     return paths
 
 
+def inside_git(path):
+    try:
+        return subprocess.run(["git", "-C", path, "rev-parse", "--git-dir"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
 def report(args):
     sessions = live_sessions()
     procs = processes_by_cwd()
@@ -254,7 +261,8 @@ def report(args):
     repos = [os.path.abspath(os.path.expanduser(r)) for r in args.repos]
     for repo in repos:
         bases = default_bases(repo, args.base)
-        prs = pull_requests(repo) or {}
+        # A folder outside Git has no pull requests: asking gh would only print a warning.
+        prs = (pull_requests(repo) or {}) if inside_git(repo) else {}
         keep = [os.path.realpath(os.path.expanduser(k)) for k in args.keep]
         if CONFIG["fast_forward_main_checkouts"]:
             moved = fast_forward_row(repo, bases)

@@ -25,27 +25,23 @@ cap check in [fleet.md](fleet.md) and sets the labels it describes.
    `--session-id <id>` and the brief as its first message, and opens the tab
    "<domain> [<task>]". The terminal is your child, so the app lists the
    delegate under you, and it keeps running when your session ends. What it
-   adds to the brief is in brief.md. Choose the model and thinking level for
-   each task in this order. Use the ones the user asked for. Otherwise use
-   the ones the user suggested for that kind of work. When the user named
-   neither, pick from the brief: the cheapest model that will do this task
-   well, from those `pi --list-models` shows. A brief that settles what to
-   build and how to check it needs less than one that leaves design,
-   ambiguous requirements or a hard diagnosis to the delegate. Without
-   `--model` the delegate runs pi's default model, and without `--thinking`
-   pi's default thinking level. Say in one line why you chose the model, in
-   the reply that names the tab. Every delegate also gets the config's
-   `delegate_pi_args`, such as `["--thinking", "medium"]`, and the
-   environment variables in the config's `delegate_env`.
+   adds to the brief is in brief.md. Pass `--model` and `--thinking` only
+   for what the user asked for or suggested for this kind of work; without
+   them the delegate runs the config's `delegate_pi_args`, such as
+   `["--model", "openai-codex/gpt-6.2-sol", "--thinking", "low"]`, or else
+   pi's defaults. A `--model` must be one `pi --list-models` shows: the
+   script refuses any other before it starts anything. Every delegate also
+   gets the environment variables in the config's `delegate_env`.
 4. Write the handle the script prints in the task's item in Open. It holds
    the name, terminal address, tab label, worktree, branch, session id and
    model.
-5. Confirm it started: `hc get <name>` shows `working`. When it does not
-   within a minute, read the terminal with `hc read <name>`. A dialog is the
-   user's: name the tab. Start the next delegate only after this one shows
-   `working`, so the next cap check counts it. When a new delegate stops on
-   pi's "Trust project folder?" screen, which pi shows for a folder with
-   project resources such as `.pi/extensions` and no saved decision,
+5. The script waits until the delegate runs. When pi fails in its first
+   seconds, such as on a model its provider refuses, the script closes the
+   terminal, records nothing, prints pi's error and exits 4: fix the cause
+   and start it again. Several starts can go in one bash call, chained with
+   `&&`: each one's cap check counts the ones before it. When a new delegate
+   stops on pi's "Trust project folder?" screen, which pi shows for a folder
+   with project resources such as `.pi/extensions` and no saved decision,
    `delegate_start.py` types nothing, prints the tab and the screen, and
    exits 3. It still prints the handle: write it in Open, and tell the
    user which tab waits on them.

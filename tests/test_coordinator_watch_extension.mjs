@@ -1,0 +1,102 @@
+// Loads pi/extensions/coordinator-watch.ts against a fake pi API, with a fake fleet_watch.py and hc, to check how
+// watcher lines reach the session. Skipped when pi's install (for jiti and the extension's imports) is not found.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+let piDir;
+try {
+	piDir = join(execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim(), "@earendil-works", "pi-coding-agent");
+} catch {}
+const usable = piDir && existsSync(join(piDir, "node_modules", "jiti"));
+
+function sandbox(watcherLines, hcStates) {
+	const dir = mkdtempSync(join(tmpdir(), "cw-"));
+	const scripts = join(dir, "scripts");
+	execFileSync("mkdir", ["-p", scripts, join(dir, "bin")]);
+	// First run prints the lines and exits; later runs wait to be stopped, as a watcher with nothing to say does.
+	writeFileSync(join(scripts, "fleet_watch.py"), `import os, sys, time
+mark = os.path.join(${JSON.stringify(dir)}, "ran")
+if not os.path.exists(mark):
+    open(mark, "w").close()
+    print(${JSON.stringify(watcherLines.join("\n"))})
+    sys.exit(0)
+time.sleep(600)
+`);
+	const cases = Object.entries(hcStates).map(([name, state]) =>
+		`  ${name}) echo '{"address":"${name}","status":{"state":"${state}"}}' ;;`).join("\n");
+	writeFileSync(join(dir, "bin", "hc"), `#!/bin/sh\n[ "$1" = get ] || exit 0\ncase "$2" in\n${cases}\n  *) exit 3 ;;\nesac\n`);
+	chmodSync(join(dir, "bin", "hc"), 0o755);
+	process.env.COORDINATOR_SCRIPTS = scripts;
+	process.env.PATH = `${join(dir, "bin")}:${process.env.PATH}`;
+	delete process.env.HC_TERMINAL_ID;
+}
+
+async function load() {
+	// The same aliases pi's own extension loader gives an extension.
+	const loader = join(piDir, "dist", "core", "extensions", "loader.js");
+	const require = createRequire(loader);
+	const { createJiti } = require("jiti");
+	const jiti = createJiti(import.meta.url, {
+		moduleCache: false,
+		alias: {
+			"@earendil-works/pi-ai": join(piDir, "dist", "core", "extensions", "pi-ai-extension-view.js"),
+			"@earendil-works/pi-coding-agent": join(piDir, "dist", "index.js"),
+			typebox: require.resolve("typebox"),
+		},
+	});
+	const mod = await jiti.import(join(root, "pi", "extensions", "coordinator-watch.ts"));
+	const handlers = {};
+	const sent = [];
+	let tool;
+	const pi = {
+		on: (name, fn) => (handlers[name] = fn),
+		registerTool: (t) => (tool = t),
+		registerCommand: () => {},
+		sendMessage: (message) => sent.push(message.content),
+		appendEntry: () => {},
+	};
+	(mod.default ?? mod)(pi);
+	const ctx = { hasUI: false, ui: { setStatus() {}, notify() {} } };
+	return { handlers, sent, tool, ctx };
+}
+
+const until = async (check, ms = 5000) => {
+	const end = Date.now() + ms;
+	while (!check()) {
+		if (Date.now() > end) throw new Error("timed out");
+		await new Promise((r) => setTimeout(r, 50));
+	}
+};
+
+test("lines that arrive mid-turn wait for the turn to settle, and stale ones are dropped", { skip: !usable }, async () => {
+	sandbox(["settled early error", "settled middle done", "report middle /tmp/REPORT.md"],
+		{ early: "working", middle: "done" });
+	const { handlers, sent, tool, ctx } = await load();
+	await handlers.agent_start({}, ctx);
+	const armed = await tool.execute("1", { action: "arm", domain: "demo" }, undefined, undefined, ctx);
+	assert.match(armed.content[0].text, /^armed/);
+	await new Promise((r) => setTimeout(r, 1500));
+	assert.equal(sent.length, 0, "nothing is sent while the turn runs");
+	await handlers.agent_settled({}, ctx);
+	await until(() => sent.length === 1);
+	assert.match(sent[0], /While you were busy/);
+	assert.match(sent[0], /settled middle done\nreport middle \/tmp\/REPORT.md/);
+	assert.doesNotMatch(sent[0], /settled early/);
+	await handlers.session_shutdown({}, ctx);
+});
+
+test("lines that arrive while the session is idle wake it at once", { skip: !usable }, async () => {
+	sandbox(["settled solo done"], { solo: "done" });
+	const { handlers, sent, tool, ctx } = await load();
+	await tool.execute("1", { action: "arm", domain: "demo" }, undefined, undefined, ctx);
+	await until(() => sent.length === 1);
+	assert.match(sent[0], /^fleet_watch.py woke you:\nsettled solo done/);
+	await handlers.session_shutdown({}, ctx);
+});

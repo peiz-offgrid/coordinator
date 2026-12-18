@@ -42,6 +42,32 @@ def pi_version() -> str:
         return "?"
 
 
+def pi_models() -> set[str]:
+    """The models `pi --list-models` shows, as provider/id, or an empty set when it fails or prints no table."""
+    try:
+        out = subprocess.run(["pi", "--list-models"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    rows = [line.split() for line in out.splitlines()]
+    if not rows or rows[0][:2] != ["provider", "model"]:
+        return set()
+    return {f"{row[0]}/{row[1]}" for row in rows[1:] if len(row) >= 2}
+
+
+def unknown_model(model: str, known: set[str]) -> str | None:
+    """Why pi would not run this --model, or None when it is listed or nothing is known. A model is listed as
+    provider/id or as a bare id; a :thinking suffix is ignored."""
+    if not known:
+        return None
+    name = model.rsplit(":", 1)[0] if ":" in model.split("/")[-1] else model
+    if name in known or any(m.split("/", 1)[1] == name for m in known):
+        return None
+    provider = name.split("/", 1)[0] if "/" in name else ""
+    same = sorted(m for m in known if m.startswith(provider + "/")) if provider else []
+    listed = ", ".join(same) if same else ", ".join(sorted(known))
+    return f"pi lists no model {name}. Pass one `pi --list-models` shows: {listed}"
+
+
 def session_file(session_id: str) -> str | None:
     """The newest session file for this id, in any folder's session directory."""
     if not session_id or any(c in session_id for c in "/*?[]"):

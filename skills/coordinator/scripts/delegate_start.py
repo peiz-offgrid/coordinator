@@ -67,6 +67,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -143,6 +144,31 @@ def keep_scratch_out_of_git(cwd: str) -> bool:
     return True
 
 
+FAILED_AT_START = 4
+SECONDS_TO_WATCH_FOR_FAILURE = float(os.environ.get("COORDINATOR_FAILURE_WATCH_SECONDS", "15"))
+
+
+def failed_at_start(address: str, session: str) -> str | None:
+    """pi's error message when the new delegate fails in its first seconds, such as on a model its provider
+    refuses; None once it has answered or the time is up. "" for an error with no message."""
+    deadline = time.time() + SECONDS_TO_WATCH_FOR_FAILURE
+    while time.time() < deadline:
+        try:
+            terminal = fleet.terminal_or_none(address)
+        except (CheckError, ValueError):
+            terminal = {}
+        if terminal is None:
+            return "its terminal ended"
+        status = (terminal or {}).get("status")
+        state = status.get("state") if isinstance(status, dict) else status
+        if state == "error":
+            return str(status.get("msg") or "") if isinstance(status, dict) else ""
+        if fleet.last_response(session, dt.datetime.now(dt.timezone.utc)) is not None:
+            return None
+        time.sleep(1)
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="the delegate's terminal name")
@@ -186,6 +212,10 @@ def main() -> int:
         if args.resume and not fleet.transcript_of(args.resume):
             raise CheckError(f"no transcript for session {args.resume}")
         effective = config.effective_config(domain)
+        if args.model:
+            why = fleet.unknown_model(args.model, fleet.pi_models())
+            if why:
+                raise CheckError(why)
         if not coordinator.get("space"):
             raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
 
@@ -239,6 +269,16 @@ def main() -> int:
             raise CheckError(f"no agent showed in terminal {address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
                              f"seconds. It shows:\n{fleet.terminal_text(address)}\n"
                              f"Remove a finished terminal with `hc rm {address}` before trying again")
+        failed = failed_at_start(address, session) if not started["waiting_on"] else None
+        if failed is not None:
+            try:
+                fleet.end_terminal(address)
+            except CheckError:
+                pass
+            print(f"delegate_start: {args.name} failed right after it started: {failed or 'pi shows an error'}. "
+                  f"Its terminal {address} was closed and nothing was recorded. Fix the cause, such as the model, and "
+                  "start it again.", file=sys.stderr)
+            return FAILED_AT_START
         try:
             assignments.save_assignment({
                 "name": args.name,

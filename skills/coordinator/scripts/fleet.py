@@ -33,6 +33,7 @@ import json
 import os
 import pwd
 import re
+import sys
 import shutil
 import subprocess
 import time
@@ -47,9 +48,11 @@ from pi_sessions import (
     last_reply,
     last_response,
     parse_time,
+    pi_models,
     pi_version,
     transcript_marks,
     transcript_of,
+    unknown_model,
 )
 from config import CONFIG, CONFIG_FILE
 from notes_files import NOTES_DIR, DomainFiles, domain_files, domains_in, open_and_later, section_text, why_not_a_domain
@@ -70,7 +73,10 @@ BACKLOG_DIR = NOTES_DIR
 BRIEFS_DIR = BACKLOG_DIR / "briefs"
 STATE_DIR = Path(CONFIG["state_dir"]).expanduser()
 WATCH_DIR = STATE_DIR / "watch"
-SCRIPTS = str(Path(__file__).resolve().parent)
+# The folder as the session reached it, such as ~/.pi/agent/skills/coordinator/scripts through install.sh's link,
+# so the commands these scripts print use the path the skill names; the resolved folder when run otherwise.
+_INVOKED = Path(os.path.abspath(sys.argv[0])).parent if sys.argv and sys.argv[0] else None
+SCRIPTS = str(_INVOKED if _INVOKED and (_INVOKED / "fleet.py").is_file() else Path(__file__).resolve().parent)
 SHORT_SESSION_ID = 8
 COMMAND_TIMEOUT_SECONDS = 60
 SEND_TIMEOUT_SECONDS = COMMAND_TIMEOUT_SECONDS + 60

@@ -74,6 +74,10 @@ export default function (pi: ExtensionAPI) {
 	let fastFailures = 0;
 	let sessionId = "";
 	let ctxRef: ExtensionContext | undefined;
+	// While the session runs a turn, event lines wait here. Delivered as soon as they arrive, they would queue behind
+	// the turn anyway, and by then the turn may have handled them: they are checked again when the session settles.
+	let busy = false;
+	const held: string[] = [];
 
 	function setStatus(text: string | undefined) {
 		if (ctxRef?.hasUI) ctxRef.ui.setStatus(ENTRY, text);
@@ -81,6 +85,49 @@ export default function (pi: ExtensionAPI) {
 
 	function wake(text: string) {
 		pi.sendMessage({ customType: MESSAGE, content: text, display: true }, { triggerTurn: true, deliverAs: "followUp" });
+	}
+
+	function wakeWithEvents(lines: string[]) {
+		if (!busy) {
+			wake(`fleet_watch.py woke you:\n${lines.join("\n")}\n` +
+				"Handle each line as fleet.md's Watch section says. The watcher is already armed again: do not arm it.");
+			return;
+		}
+		for (const line of lines) if (!held.includes(line)) held.push(line);
+	}
+
+	// A "settled <name> <state>" line is stale when the delegate is gone or shows another state now, as when it was
+	// ended and started again during the turn; its "report <name>" line goes with it.
+	async function stillTrue(lines: string[]): Promise<string[]> {
+		const stale = new Set<string>();
+		for (const line of lines) {
+			const [kind, name, state] = line.split(" ");
+			if (kind !== "settled" || !name) continue;
+			try {
+				const terminal = JSON.parse(await hc(["get", name, "--json"]) || "null");
+				const status = terminal?.status;
+				const now = typeof status === "string" ? status : status?.state;
+				if (!terminal || (now && state && now !== state)) stale.add(name);
+			} catch {
+				stale.add(name);
+			}
+		}
+		return lines.filter((line) => {
+			const [kind, name] = line.split(" ");
+			return !((kind === "settled" || kind === "report") && stale.has(name));
+		});
+	}
+
+	async function deliverHeld() {
+		if (!held.length) return;
+		const lines = await stillTrue(held.splice(0));
+		if (!lines.length || busy) {
+			if (busy) held.push(...lines);
+			return;
+		}
+		wake(`While you were busy, fleet_watch.py saw:\n${lines.join("\n")}\n` +
+			"Skip any line your last turn already handled. Handle the rest as fleet.md's Watch section says. The " +
+			"watcher is already armed again: do not arm it.");
 	}
 
 	function stop(): Promise<void> {
@@ -147,10 +194,7 @@ export default function (pi: ExtensionAPI) {
 					"again with the coordinator_watch tool.");
 				return;
 			}
-			if (events.length) {
-				wake(`fleet_watch.py woke you:\n${events.join("\n")}\n` +
-					"Handle each line as fleet.md's Watch section says. The watcher is already armed again: do not arm it.");
-			}
+			if (events.length) wakeWithEvents(events);
 			if (retry) {
 				retryTimer = setTimeout(() => start(args), RETRY_DELAY_MS);
 			} else {
@@ -190,6 +234,15 @@ export default function (pi: ExtensionAPI) {
 		if (saved.args.domain && domain !== saved.args.domain) return;
 		const result = start(saved.args);
 		ctx.ui.notify(`coordinator-watch: ${result}`, "info");
+	});
+
+	pi.on("agent_start", async () => {
+		busy = true;
+	});
+
+	pi.on("agent_settled", async () => {
+		busy = false;
+		await deliverHeld();
 	});
 
 	pi.on("session_shutdown", async () => {

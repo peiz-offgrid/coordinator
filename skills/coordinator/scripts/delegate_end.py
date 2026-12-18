@@ -209,7 +209,9 @@ def end(herd: fleet.Fleet, domain: str, target: str, now: dt.datetime, relayed: 
     assignments.remove_assignment(record["session"], expected_address=agent["address"])
     stopped = f" Its leftover tasks stopped with it ({agent['still_running']})." if agent.get("still_running") else ""
     how_to_resume = f"\n  {THIS_SCRIPT} --resume {name}"
-    print(f"ended {name}.{stopped} Its worktree, branch and item in the notes stay. Resume it with:{how_to_resume}")
+    kept = "Its worktree, branch and item in the notes stay" if record.get("branch") \
+        else "Its item in the notes stays"
+    print(f"ended {name}.{stopped} {kept}. Resume it with:{how_to_resume}")
     return 0
 
 
