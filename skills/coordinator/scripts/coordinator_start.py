@@ -80,8 +80,8 @@ def main() -> int:
     else:
         print(f"== sweep\nskipped: no fleet-sweep skill at {SWEEP.parent.parent}\n")
 
-    print(f"Left for you: act on each WARNING and OVER line above, then arm the watcher with the coordinator_watch "
-          f"tool (action arm, domain {args.domain}), then report.")
+    print(f"next: act on each WARNING and OVER line above, then arm the watcher with the coordinator_watch tool "
+          f"(action arm, domain {args.domain}), then report as the skill's Start says.")
     return next((code for code in codes if code), 0)
 
 

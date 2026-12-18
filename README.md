@@ -186,7 +186,7 @@ Each script's `--help` covers it in full.
 | Script | What it does |
 |---|---|
 | `coordinator_start.py` | a coordinator's whole Start in one call: `fleet_status.py --resume`, the terminal claim, and the sweep report for the Git checkouts the domain owns |
-| `delegate_start.py` | starts a delegate, or resumes one whose terminal is gone; refuses a model pi does not list, and closes a delegate that fails in its first seconds |
+| `delegate_start.py` | starts a delegate, several in parallel with `--batch`, or resumes one whose terminal is gone; refuses a model pi does not list, and closes a delegate that fails in its first seconds |
 | `delegate_cap.py` | allows or refuses a new delegate, and sends a message to one when allowed |
 | `slot_queue.py` | prints which domains hold the global slots and the line of coordinators waiting for one; `--order` sets which domains go first |
 | `reply_skeleton.py` | for a meta-coordinator: prints the skeleton of its reply, with each child domain's state and what changed since the last reply |

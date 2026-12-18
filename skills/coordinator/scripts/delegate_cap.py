@@ -80,6 +80,7 @@ def sent(to: dict, text: str, entry: dict) -> int:
     if failure:
         print(f"delegate_cap: NOT SENT, {failure}", file=sys.stderr)
         return 2
+    print("next: end your turn unless other work waits; the watcher wakes you when the delegate settles.")
     return 0
 
 

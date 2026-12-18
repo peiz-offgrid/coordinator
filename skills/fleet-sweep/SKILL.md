@@ -45,7 +45,7 @@ After the rows, the report prints one `improvements:` line when the
 coordinator improvements file holds items at two or more sightings with no
 finding recorded. It names the file, the items and the coordinator that
 records them. When that is you, or no owner is set, record each as the
-coordinator skill's notes.md says, in this turn.
+coordinator skill's improvements.md says, in this turn.
 
 With `fast_forward_main_checkouts` set in the coordinator's config, the report
 first fetches each main checkout's remote and runs `git merge --ff-only` when the

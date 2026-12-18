@@ -1,6 +1,6 @@
 # Decide or ask
 
-The full rules behind SKILL.md's "Decide or ask" section.
+The full rules behind step 2 of SKILL.md's "Each item".
 
 Spend the user's attention only where it is needed. **Decide** when the choice is
 inside the scope they asked for or said yes to, and reversible: say what you

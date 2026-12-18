@@ -1,5 +1,5 @@
 """Count the items in <notes_dir>/coordinator-improvements.md that wait for a
-finding, for sweep.py report. The coordinator skill's notes.md documents the
+finding, for sweep.py report. The coordinator skill's improvements.md documents the
 file's format."""
 import os
 import re

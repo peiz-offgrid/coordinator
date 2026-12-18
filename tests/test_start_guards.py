@@ -44,6 +44,12 @@ class TestStartGuards(unittest.TestCase):
     def start(self, cwd, *flags: str, listed_delegate: dict, delegate: dict, screen: str = "", env_seconds: str = "0"):
         """Run delegate_start.py d1 against a fake hc whose new terminal t2 is listed as listed_delegate and got as
         delegate, and whose `hc read` prints screen. Every hc call is logged to self.calls."""
+        self.write_hc(listed_delegate, delegate, screen)
+        return self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "t", "--cwd", str(cwd),
+                                  "--brief", str(self.brief), *flags,
+                                  env_extra={"HC_TERMINAL_ID": "t1", "COORDINATOR_FAILURE_WATCH_SECONDS": env_seconds})
+
+    def write_hc(self, listed_delegate: dict, delegate: dict, screen: str = ""):
         self.screen.write_text(screen)
         spawned = self.sb.root / "spawned"
         if spawned.exists():
@@ -59,9 +65,6 @@ case "$1" in
   read) cat "{self.screen}" ;;
 esac
 """)
-        return self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "t", "--cwd", str(cwd),
-                                  "--brief", str(self.brief), *flags,
-                                  env_extra={"HC_TERMINAL_ID": "t1", "COORDINATOR_FAILURE_WATCH_SECONDS": env_seconds})
 
     def start_pi(self, cwd, *flags: str):
         return self.start(cwd, "--model", "anthropic/claude-sonnet-5-5", *flags,
@@ -141,6 +144,32 @@ esac
         self.assertIn("kill t2", calls)
         self.assertIn("rm t2", calls)
         self.assertFalse(list((self.sb.state_dir / "delegates").glob("*.json")))
+
+    def test_a_batch_starts_each_delegate_and_ends_with_one_next_line(self):
+        plain = self.sb.root / "notes-folder"
+        plain.mkdir()
+        self.write_hc({"address": "t2", "agent": "pi", "status": "working"}, make_terminal("t2", "d1", "demo", "working"))
+        batch = self.sb.root / "batch.json"
+        batch.write_text(json.dumps([{"name": n, "task": f"part {n}", "cwd": str(plain), "brief": str(self.brief)}
+                                     for n in ("p1", "p2")]))
+        ran = self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "--batch", str(batch),
+                                 env_extra={"HC_TERMINAL_ID": "t1"})
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("== p1 (exit 0)", ran.stdout)
+        self.assertIn("p2: started", ran.stdout)
+        self.assertEqual(ran.stdout.count("next:"), 1, ran.stdout)
+        self.assertIn("next: write the handle of p1, p2 in Open", ran.stdout)
+        self.assertEqual(len([line for line in self.calls.read_text().splitlines() if line.startswith("run ")]), 2)
+
+    def test_a_batch_entry_without_a_brief_starts_nothing(self):
+        self.write_hc({"address": "t2", "agent": "pi", "status": "working"}, make_terminal("t2", "d1", "demo", "working"))
+        batch = self.sb.root / "batch.json"
+        batch.write_text(json.dumps([{"name": "p1", "task": "x", "cwd": str(self.sb.root)}]))
+        ran = self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "--batch", str(batch),
+                                 env_extra={"HC_TERMINAL_ID": "t1"})
+        self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
+        self.assertIn("lacks brief", ran.stderr)
+        self.assertFalse(self.calls.exists())
 
     def test_a_linked_worktree_and_a_folder_outside_git_start_without_the_flag(self):
         _, worktree = self.make_repo()

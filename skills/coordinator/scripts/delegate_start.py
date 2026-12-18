@@ -4,6 +4,14 @@ Start a delegate in its own Herdr app tab, listed under its coordinator.
 
   delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <path> [--model <pi model>] [--thinking <level>]
   delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model <pi model>] [--thinking <level>]
+  delegate_start.py --batch <file.json>
+
+--batch starts several new delegates at once. The file is a JSON list of
+objects with the keys name, task, cwd and brief, and optionally model,
+thinking and in_main_checkout. Each start runs as above, in parallel; their
+cap checks and launches take turns, so each check counts the ones before
+it. It prints each start's output, then one line per delegate, and exits
+with the highest exit status among them.
 
 Run it from the coordinator's terminal, after the worktree and the brief
 exist. It runs the cap check, then starts pi in a new herdr-core terminal
@@ -62,6 +70,7 @@ Exit status: 0 started, 1 refused by the cap check, 2 the start could not run,
 from __future__ import annotations
 
 import argparse
+import fcntl
 import datetime as dt
 import json
 import os
@@ -145,6 +154,59 @@ def keep_scratch_out_of_git(cwd: str) -> bool:
 
 
 FAILED_AT_START = 4
+# Set for the starts --batch runs, which print no next: line of their own.
+BATCHED = os.environ.get("COORDINATOR_BATCHED") == "1"
+
+
+def start_lock():
+    """Held from the cap check until the delegate's terminal runs, so parallel starts count each other."""
+    folder = assignments.delegates_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    handle = open(folder / ".start.lock", "w")
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
+def run_batch(path: str) -> int:
+    try:
+        entries = json.loads(Path(path).expanduser().read_text())
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("it holds no list of delegates")
+        for entry in entries:
+            missing = [key for key in ("name", "task", "cwd", "brief") if not (isinstance(entry, dict) and entry.get(key))]
+            if missing:
+                raise ValueError(f"an entry lacks {', '.join(missing)}: {entry}")
+    except (OSError, ValueError) as error:
+        print(f"delegate_start: could not read the batch {path}: {error}", file=sys.stderr)
+        return 2
+    names = [entry["name"] for entry in entries]
+    if len(set(names)) != len(names):
+        print("delegate_start: the batch names a delegate twice", file=sys.stderr)
+        return 2
+    children = []
+    for entry in entries:
+        argv = [sys.executable, os.path.abspath(sys.argv[0]), entry["name"], "--task", entry["task"],
+                "--cwd", entry["cwd"], "--brief", entry["brief"],
+                *(["--model", entry["model"]] if entry.get("model") else []),
+                *(["--thinking", entry["thinking"]] if entry.get("thinking") else []),
+                *(["--in-main-checkout"] if entry.get("in_main_checkout") else [])]
+        children.append((entry["name"], subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                                         text=True, env={**os.environ, "COORDINATOR_BATCHED": "1"})))
+    results = []
+    for name, child in children:
+        output, _ = child.communicate()
+        results.append((name, child.returncode))
+        print(f"== {name} (exit {child.returncode})\n{output.rstrip()}\n")
+    meaning = {0: "started", WAITS_ON_THE_USER: "waits on the user's trust screen", FAILED_AT_START: "failed at start"}
+    for name, code in results:
+        print(f"{name}: {meaning.get(code, f'not started (exit {code})')}")
+    started = [name for name, code in results if code in (0, WAITS_ON_THE_USER)]
+    if started:
+        print(f"next: write the handle of {', '.join(started)} in Open, fix and start again any that did not start, "
+              "name the tabs in your reply, and end your turn: the watcher wakes you.")
+    else:
+        print("next: fix the cause each start printed, then start them again.")
+    return max(code for _, code in results)
 SECONDS_TO_WATCH_FOR_FAILURE = float(os.environ.get("COORDINATOR_FAILURE_WATCH_SECONDS", "15"))
 
 
@@ -171,9 +233,10 @@ def failed_at_start(address: str, session: str) -> str | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", help="the delegate's terminal name")
-    parser.add_argument("--task", required=True, help='a few words for the tab, as in "retry button"')
-    parser.add_argument("--cwd", required=True, help="the delegate's worktree, or the domain's folder when it has no repo")
+    parser.add_argument("name", nargs="?", help="the delegate's terminal name")
+    parser.add_argument("--task", help='a few words for the tab, as in "retry button"')
+    parser.add_argument("--cwd", help="the delegate's worktree, or the domain's folder when it has no repo")
+    parser.add_argument("--batch", metavar="FILE", help="start the delegates this JSON list names, in parallel")
     parser.add_argument("--brief", help="path to the brief the delegate reads first")
     parser.add_argument("--model", help="a pi model pattern, such as anthropic/claude-sonnet-5-5, for a new delegate "
                                         "or a resumed one that finished no turn yet; without it, pi's default")
@@ -183,6 +246,12 @@ def main() -> int:
     parser.add_argument("--in-main-checkout", action="store_true",
                         help="allow a --cwd inside a repo's main checkout, for a domain that works there on purpose")
     args = parser.parse_args()
+    if args.batch:
+        if args.name or args.resume:
+            parser.error("--batch takes its delegates from the file, with no name or --resume")
+        return run_batch(args.batch)
+    if not (args.name and args.task and args.cwd):
+        parser.error("a start needs <name>, --task and --cwd, or --batch <file>")
     if args.resume and args.brief:
         parser.error("--resume takes an existing session, not --brief")
     if not args.resume and not args.brief:
@@ -219,6 +288,7 @@ def main() -> int:
         if not coordinator.get("space"):
             raise CheckError(f"terminal {coordinator['address']} has no herdr.space label, so the new tab has no space to open in")
 
+        lock = start_lock()
         cap_flags = ["--resuming", args.name] if args.resume else ["--starting", args.name]
         cap = subprocess.run([sys.executable, str(Path(__file__).with_name("delegate_cap.py")), *cap_flags],
                              capture_output=True, text=True)
@@ -264,6 +334,7 @@ def main() -> int:
             config.with_delegate_env(program, env=effective["delegate_env"]), coordinator,
             waiting_screen=None if args.resume else lambda screen: waiting_screen(fleet.PI, screen, quoted),
         )
+        lock.close()
         address = started["address"]
         if not (started["running"] or live_without_status.process_alive(address)):
             raise CheckError(f"no agent showed in terminal {address} within {fleet.SECONDS_TO_WAIT_FOR_AGENT} "
@@ -317,12 +388,17 @@ def main() -> int:
         print(f"{args.name} waits on {agent_name}'s \"{started['waiting_on']}\" screen in tab \"{tab_label}\" "
               f"(terminal {address}). Nothing was typed: the user answers it there, and {agent_name} then reads the "
               "brief.")
+        if not BATCHED:
+            print(f"next: write the handle in its item in Open, and tell the user tab \"{tab_label}\" waits on them.")
         return WAITS_ON_THE_USER
     if not started["running"]:
         print(live_without_status.note(address, fleet.PI))
     if args.resume:
-        print(f"Nothing was sent. Send it the work with:\n"
-              f"  {fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")
+        print(f"Nothing was sent.\nnext: send it the work with "
+              f"{fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")
+    elif not BATCHED:
+        print("next: write the handle in its item in Open, name the tab in your reply, and end your turn: the watcher "
+              "wakes you when it settles.")
     return 0
 
 

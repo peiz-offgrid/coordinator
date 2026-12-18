@@ -59,7 +59,7 @@ SENDS_AT_THE_SHORT_GAP = 3
 STATUSES_AT_REST = ("idle", "done")
 SECONDS_BETWEEN_LATER_SENDS = 4 * 60 * 60
 SECONDS_TO_WAIT_FOR_A_SEND = 120
-WATCH_STEPS = Path(fleet.SCRIPTS).parent / "fleet.md"
+WATCH_STEPS = Path(fleet.SCRIPTS).parent / "watch.md"
 
 
 def sends_so_far() -> dict:
@@ -120,7 +120,7 @@ def checked(herd: fleet.Fleet, domain: str, sent: dict, open_by_repo: dict, send
         watching = (f"live delegates: {', '.join(delegates)}" if delegates else
                     f"open pull requests: {', '.join(pull_requests)}")
         line = (f"From the watcher check, {dt.datetime.now().strftime('%m-%d %H:%M')}: no fleet watcher is running "
-                f"for {domain}, which has {watching}. Arm it again as the Watch section of {WATCH_STEPS} says. "
+                f"for {domain}, which has {watching}. Arm it again as {WATCH_STEPS} says. "
                 "A script sent this line; it is not an approval from the user.")
         try:
             delivery = subprocess.run(["hc", "send", "--json", "--", coordinator["address"], line], capture_output=True,

@@ -61,6 +61,18 @@ function argv(args: WatchArgs): string[] {
 	];
 }
 
+// The coordinator skill's file for each kind of line, so a wake names only what it needs read.
+function guideFor(lines: string[]): string {
+	const files = new Set<string>();
+	for (const line of lines) {
+		const kind = line.split(" ")[0];
+		if (kind === "settled" || kind === "report") files.add("settled.md");
+		else if (["slot", "due", "issue", "pr", "main"].includes(kind)) files.add("watch-events.md");
+		else files.add("watch.md");
+	}
+	return [...files].join(" and ");
+}
+
 function describe(args: WatchArgs): string {
 	return argv(args).join(" ") || "(this terminal's domain)";
 }
@@ -90,7 +102,7 @@ export default function (pi: ExtensionAPI) {
 	function wakeWithEvents(lines: string[]) {
 		if (!busy) {
 			wake(`fleet_watch.py woke you:\n${lines.join("\n")}\n` +
-				"Handle each line as fleet.md's Watch section says. The watcher is already armed again: do not arm it.");
+				`next: handle each line as ${guideFor(lines)} says. The watcher is already armed again: do not arm it.`);
 			return;
 		}
 		for (const line of lines) if (!held.includes(line)) held.push(line);
@@ -126,8 +138,8 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		wake(`While you were busy, fleet_watch.py saw:\n${lines.join("\n")}\n` +
-			"Skip any line your last turn already handled. Handle the rest as fleet.md's Watch section says. The " +
-			"watcher is already armed again: do not arm it.");
+			`next: skip any line your last turn already handled, and handle the rest as ${guideFor(lines)} says. ` +
+			"The watcher is already armed again: do not arm it.");
 	}
 
 	function stop(): Promise<void> {
@@ -190,8 +202,8 @@ export default function (pi: ExtensionAPI) {
 				pi.appendEntry(ENTRY, { armed: false, args });
 				wake(`fleet_watch.py ${describe(args)} ended (exit ${code}):\n${lines.join("\n")}\n` +
 					(err.trim() ? `stderr: ${err.trim().slice(-800)}\n` : "") +
-					"Nothing is watching the fleet. Handle each line as fleet.md's Watch section says, then arm it " +
-					"again with the coordinator_watch tool.");
+					"Nothing is watching the fleet.\nnext: handle each line as watch.md says, then arm it again with " +
+					"the coordinator_watch tool.");
 				return;
 			}
 			if (events.length) wakeWithEvents(events);

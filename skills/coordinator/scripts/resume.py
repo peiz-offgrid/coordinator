@@ -114,8 +114,8 @@ def watcher_line(domain: str) -> str:
         return f"Whether a fleet watcher runs for {domain} could not be checked: {error}."
     if pid:
         return f"A fleet watcher runs for {domain}, pid {pid}."
-    return (f"No fleet watcher runs for {domain} on {state}. Arm it as the Watch section of "
-            f"{Path(fleet.SCRIPTS).parent / 'fleet.md'} says.")
+    return (f"No fleet watcher runs for {domain} on {state}.\nnext: arm it with the coordinator_watch tool, action arm, "
+            f"domain {domain}.")
 
 
 def active_setup_block(domain: str) -> str:

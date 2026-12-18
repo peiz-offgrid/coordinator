@@ -38,8 +38,11 @@ cap check in [fleet.md](fleet.md) and sets the labels it describes.
 5. The script waits until the delegate runs. When pi fails in its first
    seconds, such as on a model its provider refuses, the script closes the
    terminal, records nothing, prints pi's error and exits 4: fix the cause
-   and start it again. Several starts can go in one bash call, chained with
-   `&&`: each one's cap check counts the ones before it. When a new delegate
+   and start it again. To start several, write a JSON list of
+   `{"name", "task", "cwd", "brief"}` objects (optionally `model`, `thinking`,
+   `in_main_checkout`) and run `<scripts>/delegate_start.py --batch <file>`:
+   they start in parallel, each cap check counts the ones before it, and
+   one `next:` line ends the output. When a new delegate
    stops on pi's "Trust project folder?" screen, which pi shows for a folder
    with project resources such as `.pi/extensions` and no saved decision,
    `delegate_start.py` types nothing, prints the tab and the screen, and

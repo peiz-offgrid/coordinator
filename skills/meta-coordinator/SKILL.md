@@ -92,7 +92,7 @@ you wrote from.
 
 Friction with the coordinator, meta-coordinator or fleet-sweep skills or
 their scripts goes in the coordinator improvements file from its first
-sighting, as `../coordinator/notes.md`'s "The coordinator improvements
+sighting, as `../coordinator/improvements.md`'s "The coordinator improvements
 file" says. A child's report of such friction goes there too, under the
 child's domain. When `improvements_owner` names another domain, its
 coordinator records the finding; with no owner set, you record it when

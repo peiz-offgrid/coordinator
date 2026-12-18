@@ -89,6 +89,7 @@ test("lines that arrive mid-turn wait for the turn to settle, and stale ones are
 	assert.match(sent[0], /While you were busy/);
 	assert.match(sent[0], /settled middle done\nreport middle \/tmp\/REPORT.md/);
 	assert.doesNotMatch(sent[0], /settled early/);
+	assert.match(sent[0], /next: skip any line .* as settled\.md says/);
 	await handlers.session_shutdown({}, ctx);
 });
 
