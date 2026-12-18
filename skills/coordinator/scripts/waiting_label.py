@@ -1,12 +1,11 @@
 """
 The label a fleet watcher puts on its terminal to say it only waits.
 
-Run by Claude Code as a background command, the watcher labels the
-terminal it runs in with fleet.waiting.<task ID>=fleet_watch.py, where the
-task ID is the one Claude Code gave the command, and removes the label when
-it exits. Claude Code reports a session that sits at its prompt with a
-background command as working. The label tells the Herdr agents list that
-this command only waits, so the list shows the session as idle.
+Run as a Claude Code background command, the watcher labelled the terminal
+it runs in with fleet.waiting.<task ID>=fleet_watch.py. Under pi the
+coordinator-watch extension runs it outside any tool call, so pi reports the
+session idle on its own, own_task_id finds no task, and no label is set. The
+Herdr agents list still reads such labels, so this stays for older sessions.
 """
 from __future__ import annotations
 

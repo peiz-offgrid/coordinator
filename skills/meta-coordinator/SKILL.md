@@ -8,12 +8,12 @@ disable-model-invocation: true
 # Meta-Coordinator
 
 This session supervises **domain coordinators** across multiple projects or
-workstreams. Unlike `/coordinator`, you never edit code, manage worktrees, or
+workstreams. Unlike `/skill:coordinator`, you never edit code, manage worktrees, or
 spawn leaf worker delegates directly: all implementation flows through child
-domain coordinators running `/coordinator <domain>`.
+domain coordinators running `/skill:coordinator <domain>`.
 
-Reuse the script directory beside `/coordinator` (`../coordinator/scripts/`, or
-`~/.claude/skills/coordinator/scripts/` once installed).
+Reuse the script directory beside the coordinator skill (`../coordinator/scripts/`, or
+`~/.pi/agent/skills/coordinator/scripts/` once installed).
 
 ## Start
 
@@ -83,7 +83,7 @@ helper printed. Run `reply_check.py report` on a child's message as it
 arrived, with its `<hc from>` tag, or name the child with `--terminal
 <address>`: the check fails a "Needs the user: no" while the sender's inbox holds an ask.
 It does not fail a "yes", because a child sends asks for other domains here. Send the
-child back to `/coordinator`'s "Under a meta-coordinator" form when it fails.
+child back to the coordinator skill's "Under a meta-coordinator" form when it fails.
 After sending, run `scripts/reply_skeleton.py --sent`. The next skeleton
 then says "nothing new." for each domain that did not change after the one
 you wrote from.

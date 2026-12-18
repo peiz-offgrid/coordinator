@@ -65,8 +65,9 @@ leaves out.
    and end the delegates quiet for a day, as fleet.md's "End a quiet
    delegate" says. Done when each delegate is known to be working, settled,
    ended or gone, and the sweep is done.
-5. Survey the domain's own state in a background subagent meanwhile:
-   uncommitted work, the user's open PRs, failing checks.
+5. Survey the domain's own state, with a subagent when a subagent tool is
+   loaded (such as pi-subagents), or yourself: uncommitted work, the user's
+   open PRs, failing checks.
 6. Arm the fleet watcher as fleet.md's Watch section says.
 7. Report: what finished, what waits on the user as self-contained asks,
    what is running, and what you take next. The asks include each `Ask:`
@@ -76,8 +77,8 @@ leaves out.
    to that cap, and keep the rest in Open until one is answered.
 
 After compaction, run `scripts/fleet_status.py --resume <domain>` and read
-all it prints, then run the fleet-sweep skill and arm the fleet watcher
-again.
+all it prints, then run the fleet-sweep skill. The watcher keeps running
+through a compaction: check it with the `coordinator_watch` tool's `status`.
 
 ## Each item
 
@@ -170,9 +171,10 @@ into the reply at once.
 ## Delegate
 
 A delegate is a session of its own that you start: a worktree, a new tab in
-the Herdr app, a named terminal. Invoking `/coordinator` is the user's
-request for these tabs and worktrees. Subagents run inside this session for
-reading, research, review and sweeps. They return a conclusion and need no
+the Herdr app, a named terminal. Invoking `/skill:coordinator` is the user's
+request for these tabs and worktrees. Subagents, when a subagent tool is
+loaded, run inside this session for reading, research, review and sweeps;
+without one, do that reading yourself. They return a conclusion and need no
 worktree or handle. A subagent that reads a delegate's worktree writes its
 own files only under this session's scratch folder, and deletes nothing in
 the worktree: a reviewer that adopts the worktree's `.scratch/` as its own

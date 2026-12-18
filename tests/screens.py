@@ -1,22 +1,17 @@
-"""Screen text captured from Claude Code and Codex, for the tests of waiting screens."""
+"""Screen text pi shows, for the tests of waiting screens and the prompt box."""
 
-CODEX_TRUST_SCREEN = (
-    "\n  Folder access\n  /home/user/work/repo/.scratch/probe\n\n"
-    "  Note: You're in a subdirectory of a Git project. Trusting will apply to the repository root:\n"
-    "  /home/user/work/repo\n\n"
-    "  Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. Folder "
-    "settings can run code automatically, even without a model request. Continue only if you\n"
-    "  trust these files. Your trust decision will be saved.\n\n"
-    "› 1. Trust and continue\n  2. Back to Agent Command Center\n\n  enter continue · esc back · ⌃c quit\n"
+PI_TRUST_SCREEN = (
+    "\n  Trust project folder?\n  /home/user/work/repo\n\n"
+    "  This allows pi to load .pi settings and resources, install missing project packages, and execute project\n"
+    "  extensions.\n\n  → Trust\n    Trust once\n    Don't trust\n"
 )
-CODEX_HOOKS_SCREEN = (
-    "\n  Hooks need review\n  6 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n"
-    "› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n"
+RULE = "─" * 80
+PI_WORKING_SCREEN = (
+    " Read /home/user/work/repo/.scratch/BRIEF.md and do what it says.\n\n ⠋ Working...\n\n"
+    f"{RULE}\n\n{RULE}\ncontext 1.8%/500k • anthropic/claude-sonnet-5-5 • thinking: high\n"
 )
-CODEX_UPDATE_SCREEN = (
-    "\n  ✨ Update available! 0.177.3 -> 0.178.0\n\n"
-    "› 1. Update now (runs `npm install -g @openai/codex`)\n  2. Skip\n  3. Skip until next version\n"
-)
-CLAUDE_CODE_TRUST_SCREEN = (" Accessing workspace:\n\n /home/user/work/repo\n\n Quick safety check: Is this a project you "
-                            "created or one you trust?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit\n")
-CODEX_WORKING_SCREEN = "› Read /home/user/work/repo/.scratch/BRIEF.md and do what it says.\n\n• Working (3s • esc to interrupt)\n"
+
+
+def pi_screen(draft: str = "", above: str = " Done.\n") -> str:
+    """A pi screen at rest, with draft in its prompt box."""
+    return f"{above}\n{RULE}\n{draft}\n{RULE}\ncontext 3.0%/500k • anthropic/claude-sonnet-5-5 • thinking: high\n"

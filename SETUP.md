@@ -13,18 +13,18 @@ exact command or click, and wait until they say it is done.
 
 | Tool | What it does | Needed |
 |---|---|---|
-| Coordinator skills | `/coordinator`, `/coordinator-setup` and `fleet-sweep`, from this repo | yes |
+| Coordinator skills | `/skill:coordinator`, `/skill:coordinator-setup`, `fleet-sweep` and `meta-coordinator`, from this repo | yes |
+| coordinator-watch pi extension | Runs each coordinator's fleet watcher and wakes the session when the fleet needs it | yes |
 | herdr-core (`hc`) | Runs each agent session in a terminal that stays alive | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
 | Herdr app | Shows every session, with delegates nested under their coordinator | yes to start delegates; without it a coordinator still reads its notes and status, and `fleet-sweep` works |
-| Inbox plugin | One pane for every question, task and finding across sessions | recommended |
 | Coordinator layout | Herdr layout with pinned coordinators first, inbox counts and colored agent tiles | optional; without it, tabs the scripts start keep the app's default names |
 
-After linking the skills with `install.sh`, run `/coordinator-setup` in Claude Code (or `python3 ~/src/coordinator/skills/coordinator/scripts/config_ctl.py --detect`) for guided configuration of `~/.config/coordinator/config.json` and `instructions.md`.
+After linking the skills with `install.sh`, run `/skill:coordinator-setup` in pi (or `python3 ~/src/pi-coordinator/skills/coordinator/scripts/config_ctl.py --detect`) for guided configuration of `~/.config/coordinator/config.json` and `instructions.md`.
 
 ## 1. Check the basics
 
 Run `uname -sm`, `git --version`, `python3 --version`, `curl --version`,
-`tar --version`, `gh --version` and `claude --version`. Python must be 3.9
+`tar --version`, `gh --version` and `pi --version`. Python must be 3.9
 or newer. Report what is missing.
 
 - Herdr runs on macOS (Apple silicon) and on Linux (x86_64 and arm64), which
@@ -67,19 +67,20 @@ offers to install it when it opens.
 ## 3. The coordinator skills
 
 ```sh
-git clone https://github.com/petekp/coordinator.git ~/src/coordinator
-~/src/coordinator/install.sh
+git clone -b pi https://github.com/geminionepl/coordinator.git ~/src/pi-coordinator
+~/src/pi-coordinator/install.sh
 ```
 
-Ask before using another folder than `~/src/coordinator`. The install links
-the skills into `~/.claude/skills` and `~/.agents/skills`, so the clone must
-stay where it is. Show them the script's output. It lists anything still
+Ask before using another folder than `~/src/pi-coordinator`. The install
+links the skills into `~/.pi/agent/skills` and the coordinator-watch
+extension into `~/.pi/agent/extensions`, so the clone must stay where it
+is. Run `/reload` in open pi sessions to load them. Show them the script's output. It lists anything still
 missing.
 
 No configuration is needed to start. Either run `/coordinator-setup` to inspect the machine and customize settings interactively, or edit them with `scripts/config_ctl.py --set <key>=<value> --dry-run` followed by `--check`. `config_ctl.py` validates every key through `config.py` so typos or unknown keys never break the scripts. Ask whether they want either of these right away:
 
-- `delegate_claude_args`: `["--autocompact", "300000"]` makes delegates
-  compact their context earlier, which keeps long tasks cheaper.
+- `delegate_pi_args`: extra pi flags for every delegate, such as
+  `["--thinking", "medium"]`. Flags that pick the session are refused.
 - `delegate_env`: environment variables set for every delegate, none by
   default. Each one replaces a value of the same name from the login
   profile. `{"NODE_OPTIONS": "--max-old-space-size=2048"}` limits the heap
@@ -89,8 +90,9 @@ No configuration is needed to start. Either run `/coordinator-setup` to inspect 
 `config.example.json` in the clone lists every key, and `~/.config/coordinator/instructions.md` holds optional plain-English rules loaded on start and passed to new delegates.
 
 Then ask whether they want the watcher check, and install it only on a yes.
-A coordinator arms its fleet watcher again only when something wakes it,
-so after a usage limit or a restart of Claude Code nothing may watch its
+The coordinator-watch extension stops a coordinator's watcher when its pi
+session ends, and arms it again only when that session is resumed, so
+after a crash, a usage limit or a fresh pi session nothing may watch its
 delegates. `scripts/watcher_check.py --send` runs outside every session,
 finds each coordinator with work and no watcher, and sends it one line
 asking it to arm the watcher again. It runs every ten minutes from a
@@ -111,7 +113,7 @@ On macOS, write `~/Library/LaunchAgents/coordinator.watcher-check.plist`:
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/python3</string>
-    <string>/Users/you/src/coordinator/skills/coordinator/scripts/watcher_check.py</string>
+    <string>/Users/you/src/pi-coordinator/skills/coordinator/scripts/watcher_check.py</string>
     <string>--send</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -133,89 +135,21 @@ file.
 On Linux, add this line with `crontab -e`:
 
 ```
-*/10 * * * * PATH=/home/you/.local/bin:/usr/local/bin:/usr/bin:/bin python3 /home/you/src/coordinator/skills/coordinator/scripts/watcher_check.py --send >> /home/you/.local/state/coordinator/watcher-check.err 2>&1
+*/10 * * * * PATH=/home/you/.local/bin:/usr/local/bin:/usr/bin:/bin python3 /home/you/src/pi-coordinator/skills/coordinator/scripts/watcher_check.py --send >> /home/you/.local/state/coordinator/watcher-check.err 2>&1
 ```
 
 Each run logs what it found to `<state_dir>/watcher-check.jsonl`.
 
-Then ask whether they want the after-compaction hook. After Claude Code
-compacts a coordinator's context, the summary can drop whether the fleet
-watcher still runs and which questions and tasks wait on the user. The hook
-prints both again at the start of the compacted session, with each live
-delegate's status. It also tells the session to run
-`fleet_status.py --resume` for the notes and pull requests. It reads no
-GitHub data, so it takes under a second. It prints nothing in a terminal
-that is not labelled as a coordinator. It changes `settings.json`, so
-show them the entry and add it only on a yes. Merge it into the
-`SessionStart` list in `~/.claude/settings.json` and keep the entries
-already there:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/skills/coordinator/scripts/fleet_status.py --after-compaction",
-            "timeout": 5
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Then, if they use Codex delegates, ask whether they want the Codex session
-hook. Codex cannot be given a session id and prints none, so
-`delegate_end.py --resume` can resume an ended Codex delegate only when
-this hook recorded its id. The hook runs `codex_session_hook.py`, which in a
-delegate's terminal (it has `HC_TERMINAL_ID` and the label
-`fleet.agent=codex`) sets the label `codex.session` to Codex's session id,
-and does nothing in any other terminal. It changes `~/.codex/hooks.json`, so
-show them the entry and add it only on a yes, as its own entry in the
-`SessionStart` list beside the ones already there (replace `<scripts>` with
-the skill's `scripts` folder, for example `~/.claude/skills/coordinator/scripts`
-with `~` written out in full):
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 <scripts>/codex_session_hook.py",
-            "timeout": 5
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Codex runs a hook only after the user trusts it, so the first Codex session
-after this shows "Hooks need review". Tell them to trust it there once. A
-Codex delegate started without the hook is ended with a message that says
-to run `codex resume` in its folder by hand.
+After each compaction of a coordinator's session, the coordinator-watch
+extension runs `fleet_status.py --after-compaction` and hands its output to
+the session, so the summary cannot drop whether the watcher runs or which
+questions wait on the user. Nothing to install for that.
 
 ## 4. The Inbox plugin
 
-Skip when `claude plugin list` shows `inbox`. Otherwise:
-
-```sh
-claude plugin marketplace add petekp/inbox
-claude plugin install inbox@inbox
-```
-
-It takes effect in new Claude Code sessions, and in open ones after
-`/reload-plugins`. Inside the Herdr app, the first `/inbox` offers to
-install its Herdr panel: tell them to press Install.
+The petekp/inbox plugin does not support pi sessions, so the scripts find
+no inbox store and leave the inbox out: asks go in the coordinator's
+replies and notes. Skip this step.
 
 ## 5. The Coordinator layout (optional)
 
@@ -227,8 +161,8 @@ name. Their own layout stays, and they can switch back.
 
 If they do:
 
-1. Read `~/src/coordinator/herdr/RECIPE.md` and every file in
-   `~/src/coordinator/herdr/`. Tell them in a few lines what the mods run
+1. Read `~/src/pi-coordinator/herdr/RECIPE.md` and every file in
+   `~/src/pi-coordinator/herdr/`. Tell them in a few lines what the mods run
    and read. They run `git` in each space's folder, `hc machine ls` every
    15 seconds, and `hc label` to store each agent's color. They watch each
    local repo's git folder, and load icons from Herdr's own
@@ -253,8 +187,7 @@ If they do:
 4. Run `herdr-app check` on each mod you copied.
 5. Switching changes their window, so ask first. Then run
    `herdr-app do layout.switch --name coordinator`.
-6. If they declined the Inbox plugin in section 4, say that the sidebar's
-   counts stay empty without it, and offer it once more.
+6. Say that the sidebar's inbox counts stay empty without the inbox.
 
 The files are copies, so `git pull` does not update them. When the top row
 says a newer version exists, follow "Updating" in `herdr/RECIPE.md`. It
@@ -262,9 +195,9 @@ keeps the files they edited.
 
 ## 6. Check it all
 
-Run `hc --version`, `claude plugin list`, and
-`~/src/coordinator/install.sh`, which prints "already linked" for each skill
-when it worked. If they added the sidebar, `herdr-app status` should show
+Run `hc --version`, `pi --version`, and
+`~/src/pi-coordinator/install.sh`, which prints "already linked" for each
+skill and the extension when it worked. If they added the sidebar, `herdr-app status` should show
 no mod errors. Report each result in one line.
 
 ## 7. Hand over
@@ -272,16 +205,18 @@ no mod errors. Report each result in one line.
 Tell them how to start, in these words or close to them:
 
 1. Open the Herdr app and open a terminal in it.
-2. `cd` into a project, start `claude`, and run `/coordinator <name>`, such
-   as `/coordinator web-app`.
+2. `cd` into a project, start `pi`, and run `/skill:coordinator <name>`,
+   such as `/skill:coordinator web-app`.
 3. The coordinator asks what the project covers, then takes requests.
    Anything bigger than a few files goes to a delegate in a new session,
    listed under the coordinator.
 4. Ask it "where are we" at any time for a status table.
 
-Delegates start in their Claude Code permission mode. With the default mode
-they stop at permission prompts, and at a folder trust prompt in each new
-worktree, until answered in their tab. Mention it once.
+pi asks no permission before tool calls, so delegates run unattended with
+the user's own permissions: say so once, and point to pi's security docs
+for isolation. A delegate stops at pi's "Trust project folder?" screen only
+in a folder with project `.pi` resources and no saved decision, until
+answered in its tab.
 
 Finish by listing what you installed, what you skipped and why, and any step
 still waiting on them.

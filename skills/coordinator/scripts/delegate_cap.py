@@ -91,7 +91,7 @@ def refused_globally(slots: slot_queue.Slots, domain: str, head: str, step: str,
     because = (f", and {waiters} ahead of you in line {take} the free slots" if behind_the_line
                else (f"; {waiters} {'is' if ahead == 1 else 'are'} ahead of you in line" if ahead else ""))
     arm = ("" if slot_queue.watcher_can_wake(domain)
-           else f" Arm your watcher with fleet_watch.py --domain {domain}; it prints that line.")
+           else f" Arm your watcher with the coordinator_watch tool, domain {domain}; it prints that line.")
     text = (f"REFUSED  {head}{because};{not_sent} queue {step} in Open. Your watcher prints \"slot free\" on your "
             f"turn: do not run this check again before then.{arm}")
     return "\n".join([text, *slot_queue.holders(slots)]), "refused: queue" if behind_the_line else "refused: global_cap"

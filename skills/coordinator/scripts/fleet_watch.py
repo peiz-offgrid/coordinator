@@ -42,7 +42,7 @@ from watch_domain import (adopt_earlier_pr, copy_to_same_pr, copy_to_same_termin
                           watched_agent_names, watched_pr_specs, written_before_domain)
 from watch_events import HcEventStream  # noqa: E402
 from watch_lock import take_state_lock  # noqa: E402
-from watch_parent import parent_shell_gone, started_with_trailing_ampersand, tell_owner_it_stopped  # noqa: E402
+from watch_parent import OWNER_SESSION_ENV, parent_shell_gone, started_with_trailing_ampersand, tell_owner_it_stopped  # noqa: E402
 from watch_prs import confirm_reviews, ended_lines, hold_unknown_conflict, pr_events, pr_snapshot  # noqa: E402
 from watch_rules import rule_lines  # noqa: E402
 
@@ -108,7 +108,7 @@ def print_stopped_and_exit(signum, frame):
 
 
 def owner_present(agents, owner, owner_session):
-    """The owner's terminal still runs an agent, or its Claude session runs in another terminal."""
+    """The owner's terminal still runs an agent, or its pi session runs in another terminal."""
     return any(a["address"] == owner or (owner_session and a["session"] == owner_session) for a in agents)
 
 
@@ -199,7 +199,7 @@ def main():
     later_reviewed = saved.get("later_reviewed") if isinstance(saved.get("later_reviewed"), dict) else {}
     default_branch_seen = saved.get("default_branch_runs") if isinstance(saved.get("default_branch_runs"), dict) else {}
     last_agents = None
-    owner_session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    owner_session = os.environ.get(OWNER_SESSION_ENV)
     started_at = time.time()
     agents_ok_at = started_at
     backlog_ok_at = started_at

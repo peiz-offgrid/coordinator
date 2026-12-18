@@ -2,44 +2,39 @@
 """
 Start a delegate in its own Herdr app tab, listed under its coordinator.
 
-  delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <path> --model sonnet|opus|fable [--effort <effort>]
-  delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <path> --agent codex [--model <Codex model>]
-  delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model sonnet|opus|fable] [--effort <effort>]
+  delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <path> [--model <pi model>] [--thinking <level>]
+  delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model <pi model>] [--thinking <level>]
 
 Run it from the coordinator's terminal, after the worktree and the brief
-exist. It runs the cap check, then starts Claude Code, or Codex with
---agent codex, in a new herdr-core terminal whose first message is
-"Read <brief> and do what it says." When
+exist. It runs the cap check, then starts pi in a new herdr-core terminal
+whose first message is "Read <brief> and do what it says." When
 the brief lacks any of the report headings "## Questions for the user",
 "## Issues filed" and "## Findings", it first adds to the brief file. A brief
 with its own "Report" heading gets only brief.md's list of the missing
 headings and its lead sentence, at the end of that section. Any other brief
 gets brief.md's Report section appended, with your terminal's address in it and without
 the entries for headings the brief already has. A code block or HTML comment
-the brief leaves open is closed before anything is added after it. For a
-Claude Code delegate it also adds, once, a line on the shell commands Claude
-Code's permission check stops at, before the brief's Report heading or at its
-end.
+the brief leaves open is closed before anything is added after it.
 
 A new delegate's --cwd may not be inside a repo's main checkout, the working
 tree a repo was cloned into: create a linked worktree for it. A domain that
 works in a shared main checkout on purpose, such as a dotfiles repo, passes
 --in-main-checkout. A linked worktree and a folder outside Git need neither.
 
-A Codex delegate runs `codex --no-daemon`, with `-m <model>` when --model is
-given and Codex's own default model otherwise. It takes no --effort, does not
-get the config's delegate_claude_args, and cannot be resumed with --resume.
-Codex cannot be given a session id, so its terminal carries a fleet-made one
-as fleet.session, and fleet.agent=codex.
+A delegate runs `pi --session-id <id>` with the config's delegate_pi_args,
+`--model <pattern>` when --model is given (such as anthropic/claude-sonnet-5-5,
+or provider/id:thinking) and pi's default model otherwise, and `--thinking`
+when --thinking is given. The session id is made here and written on its
+terminal as fleet.session, with fleet.agent=pi.
 
-When a new delegate's agent stops on a screen that waits for the user before
-it starts, nothing is typed: the script prints the tab and the screen and exits 3. The
-user answers it in that tab. For Claude Code that is its folder trust screen,
-"Quick safety check". For Codex it is "Trust this folder?", "Hooks need review"
-or "Update available!". Screen lines that are part of the brief or the
-instructions file are ignored, since the agent may print them once it runs.
-A --resume start reads no screen: the session redraws its earlier transcript,
-which can quote these screens, and its folder was trusted when it first started.
+When a new delegate's pi stops on its "Trust project folder?" screen, which
+waits for the user before it starts, nothing is typed: the script prints the
+tab and the screen and exits 3. The user answers it in that tab. pi shows it
+only for a folder with project resources such as .pi/extensions or
+.pi/settings.json and no saved trust decision. Screen lines that are part of
+the brief or the instructions file are ignored, since the agent may print them
+once it runs. A --resume start reads no screen: the session redraws its
+earlier transcript, which can quote that screen.
 
 With --resume it starts that existing session again and sends nothing: use it
 for a delegate whose terminal is gone, with the session id from its backlog
@@ -80,26 +75,14 @@ import assignments  # noqa: E402
 import config  # noqa: E402
 import fleet  # noqa: E402
 import live_without_status  # noqa: E402
-from brief_additions import add_report_section, add_shell_commands_line  # noqa: E402
+from brief_additions import add_report_section  # noqa: E402
 from fleet import CheckError  # noqa: E402
 from restart_screen import TRUST_SCREEN_MARKERS  # noqa: E402
 
-CLAUDE_CODE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
-CLAUDE_CODE_MODELS = ("sonnet", "opus", "fable")
 WAITS_ON_THE_USER = 3
-# Text that only Codex's blocking startup screens show, mapped to each screen's title. The titles themselves also
-# appear in lines a running Codex shows, such as its update banner and its "hooks need review" warning.
-CODEX_WAITING_SCREENS = {
-    "Continue only if you trust these files": "Trust this folder?",
-    "Trust all and continue": "Hooks need review",
-    "Skip until next version": "Update available!",
-    "Update now (runs": "Update available!",
-}
-
-
-CLAUDE_CODE_TRUST_SCREEN = "Quick safety check"
-CLAUDE_CODE_WAITING_SCREENS = {marker: CLAUDE_CODE_TRUST_SCREEN for marker in TRUST_SCREEN_MARKERS}
-WAITING_SCREENS = {fleet.CLAUDE: CLAUDE_CODE_WAITING_SCREENS, fleet.CODEX: CODEX_WAITING_SCREENS}
+PI_TRUST_SCREEN = "Trust project folder?"
+# Text that only pi's blocking startup screens show, mapped to each screen's title.
+WAITING_SCREENS = {fleet.PI: {marker: PI_TRUST_SCREEN for marker in TRUST_SCREEN_MARKERS}}
 LINE_DECORATION = " \t\xa0│┃└├╰─•·›❯⎿>"
 TRUNCATION_MARKS = " \t\xa0…"
 
@@ -125,7 +108,7 @@ def screen_without_quoted_text(screen: str, quoted: list[str]) -> str:
 
 
 def waiting_screen(agent: str, screen: str, quoted: list[str] | None = None) -> str:
-    """The title of the screen that stops Claude Code or Codex before it starts and waits for the user, or ""."""
+    """The title of the screen that stops pi before it starts and waits for the user, or ""."""
     shown = collapsed(screen_without_quoted_text(screen, quoted or []))
     return next((title for text, title in WAITING_SCREENS[agent].items() if text.lower() in shown), "")
 
@@ -166,30 +149,18 @@ def main() -> int:
     parser.add_argument("--task", required=True, help='a few words for the tab, as in "retry button"')
     parser.add_argument("--cwd", required=True, help="the delegate's worktree, or the domain's folder when it has no repo")
     parser.add_argument("--brief", help="path to the brief the delegate reads first")
-    parser.add_argument("--agent", choices=[fleet.CLAUDE, fleet.CODEX], default=fleet.CLAUDE,
-                        help="the coding agent to start: Claude Code (the default) or Codex")
-    parser.add_argument("--model", help=f"Claude Code: {', '.join(CLAUDE_CODE_MODELS)}, for a new delegate or a resumed "
-                                        "one that finished no turn yet. Codex: any model Codex takes; without it, "
-                                        "Codex's default")
-    parser.add_argument("--effort", choices=CLAUDE_CODE_EFFORTS,
-                        help="Claude Code's effort level; pass again with --resume when set at start")
+    parser.add_argument("--model", help="a pi model pattern, such as anthropic/claude-sonnet-5-5, for a new delegate "
+                                        "or a resumed one that finished no turn yet; without it, pi's default")
+    parser.add_argument("--thinking", "--effort", dest="thinking", choices=fleet.PI_THINKING_LEVELS,
+                        help="pi's thinking level; pass again with --resume when set at start")
     parser.add_argument("--resume", metavar="SESSION", help="start this existing session again instead of a new one")
     parser.add_argument("--in-main-checkout", action="store_true",
                         help="allow a --cwd inside a repo's main checkout, for a domain that works there on purpose")
     args = parser.parse_args()
-    starts_codex = args.agent == fleet.CODEX
     if args.resume and args.brief:
         parser.error("--resume takes an existing session, not --brief")
-    if starts_codex and args.resume:
-        parser.error("--resume starts a Claude Code session again; a Codex delegate is resumed with `codex resume` "
-                     "in its folder")
-    if starts_codex and args.effort:
-        parser.error("--effort is for Claude Code; Codex takes its effort from its own settings")
-    if not starts_codex and args.model and args.model not in CLAUDE_CODE_MODELS:
-        parser.error(f"--model for Claude Code is one of {', '.join(CLAUDE_CODE_MODELS)}")
-    if not args.resume and not (args.brief and (args.model or starts_codex)):
-        parser.error("for a new delegate pass --brief with --model, or --brief with --agent codex; "
-                     "for an existing one pass --resume <session id>")
+    if not args.resume and not args.brief:
+        parser.error("for a new delegate pass --brief; for an existing one pass --resume <session id>")
 
     try:
         herd = fleet.Fleet()
@@ -227,8 +198,6 @@ def main() -> int:
 
         if brief and add_report_section(brief, coordinator["address"]):
             print(f"The brief lacked report headings, so they were added from brief.md's Report section to {brief}")
-        if brief and not starts_codex and add_shell_commands_line(brief):
-            print(f"Added the line about shell commands and Claude Code's permission check to {brief}")
 
         tab_label = f"{domain} [{args.task}]"
         instr_path, _ = config.load_instructions(domain, cfg=effective)
@@ -244,21 +213,14 @@ def main() -> int:
         else:
             saved = existing_assignment or {}
         chosen_model = args.model or saved.get("model")
-        chosen_effort = args.effort or saved.get("effort")
+        chosen_effort = args.thinking or saved.get("effort")
         prior = fleet.last_response(session, dt.datetime.now(dt.timezone.utc)) if args.resume else None
-        model_flags = ["--model", chosen_model] if chosen_model and (not args.resume or prior is None) else []
-        effort_flags = ["--effort", chosen_effort] if chosen_effort else []
-        how_it_starts = (["--resume", session, *model_flags, *effort_flags] if args.resume
-                         else [*model_flags, *effort_flags, "--session-id", session, first_message])
-        delegate_flags = [str(arg) for arg in effective["delegate_claude_args"]]
-        if starts_codex:
-            program = [fleet.CODEX, "--no-daemon", *(["-m", chosen_model] if chosen_model else []), first_message]
-        else:
-            program = [fleet.CLAUDE, *delegate_flags, "--name", tab_label, *how_it_starts]
+        # pi restores a session's own model; a chosen one is passed only to a session that never responded.
+        program = fleet.pi_command(session, tab_label, effective["delegate_pi_args"],
+                                   model=chosen_model if (not args.resume or prior is None) else None,
+                                   thinking=chosen_effort, first_message=first_message)
         labels = {"fleet.domain": domain, "fleet.task": args.task, "fleet.parent": coordinator["address"],
-                  "fleet.agent": args.agent}
-        if starts_codex:
-            labels["fleet.session"] = session
+                  "fleet.agent": fleet.PI, "fleet.session": session}
         brief_label = brief or saved.get("brief")
         if brief_label:
             labels["fleet.brief"] = brief_label
@@ -270,7 +232,7 @@ def main() -> int:
         started, handle = fleet.start_delegate(
             args.name, cwd, tab_label, labels,
             config.with_delegate_env(program, env=effective["delegate_env"]), coordinator,
-            waiting_screen=None if args.resume else lambda screen: waiting_screen(args.agent, screen, quoted),
+            waiting_screen=None if args.resume else lambda screen: waiting_screen(fleet.PI, screen, quoted),
         )
         address = started["address"]
         if not (started["running"] or live_without_status.process_alive(address)):
@@ -284,7 +246,7 @@ def main() -> int:
                 "session": session,
                 "cwd": cwd,
                 "runtime": "herdr",
-                "program": args.agent,
+                "program": fleet.PI,
                 "task": args.task,
                 "brief": brief_label,
                 "model": chosen_model,
@@ -311,13 +273,13 @@ def main() -> int:
     print(f"  - {args.name} | {address} | \"{tab_label}\" | {cwd} | {branch or commit or 'no repo'} | {session} | "
           + (resume_tail if args.resume else f"{model_and_effort}; started {started_at}; brief {brief}"))
     if started["waiting_on"]:
-        agent_name = fleet.AGENT_NAMES[args.agent]
+        agent_name = fleet.AGENT_NAMES[fleet.PI]
         print(f"{args.name} waits on {agent_name}'s \"{started['waiting_on']}\" screen in tab \"{tab_label}\" "
               f"(terminal {address}). Nothing was typed: the user answers it there, and {agent_name} then reads the "
               "brief.")
         return WAITS_ON_THE_USER
     if not started["running"]:
-        print(live_without_status.note(address, args.agent))
+        print(live_without_status.note(address, fleet.PI))
     if args.resume:
         print(f"Nothing was sent. Send it the work with:\n"
               f"  {fleet.SCRIPTS}/delegate_cap.py --to {args.name} --send \"<what arrived>\"")

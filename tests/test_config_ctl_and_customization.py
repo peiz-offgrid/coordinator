@@ -23,9 +23,10 @@ class TestConfigValidationAndPrecedence(unittest.TestCase):
     def test_tightened_validation_rejects_bad_elements_flags_enums_ranges_and_profiles(self):
         bad_cases = [
             {"user_names": ["Sam", 123]},
-            {"delegate_claude_args": ["--autocompact", "300000", "--session-id"]},
-            {"delegate_claude_args": ["--resume=abc"]},
-            {"delegate_claude_args": ["--bg"]},
+            {"delegate_pi_args": ["--thinking", "high", "--session-id"]},
+            {"delegate_pi_args": ["--session=abc"]},
+            {"delegate_pi_args": ["--print"]},
+            {"delegate_pi_args": ["--no-session"]},
             {"max_working_delegates": 0},
             {"max_working_delegates": 25},
             {"max_global_working_delegates": 0},
@@ -209,9 +210,9 @@ class TestConfigCtlAndCustomization(unittest.TestCase):
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/up" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"working"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"working"}}}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}}]}}'
     fi
     ;;
   get)
@@ -243,27 +244,31 @@ esac
         self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
         self.assertFalse(gh_calls.exists())
 
-    def test_install_sh_links_all_skills_and_succeeds_without_herdr(self):
-        claude_dir = self.sb.root / "claude_skills"
-        agents_dir = self.sb.root / "agents_skills"
+    def test_install_sh_links_all_skills_and_the_extension_and_succeeds_without_herdr(self):
+        skills_dir = self.sb.root / "pi_skills"
+        extensions_dir = self.sb.root / "pi_extensions"
         min_bin = self.sb.root / "min_bin"
         min_bin.mkdir()
         for tool in ("git", "python3"):
             p = subprocess.run(["which", tool], check=True, capture_output=True, text=True).stdout.strip()
             os.symlink(p, min_bin / tool)
-        (min_bin / "claude").write_text("#!/bin/sh\necho 2.1.335\n")
-        (min_bin / "claude").chmod(0o755)
+        (min_bin / "pi").write_text("#!/bin/sh\necho 1.10.0\n")
+        (min_bin / "pi").chmod(0o755)
         env = {
             "PATH": f"{min_bin}:/usr/bin:/bin",
-            "CLAUDE_SKILLS_DIR": str(claude_dir),
-            "AGENTS_SKILLS_DIR": str(agents_dir),
+            "PI_SKILLS_DIR": str(skills_dir),
+            "PI_EXTENSIONS_DIR": str(extensions_dir),
             "COORDINATOR_CONFIG": str(self.sb.config_path),
         }
         res = subprocess.run([str(ROOT / "install.sh")], capture_output=True, text=True, env=env)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         for skill in ("coordinator", "coordinator-setup", "fleet-sweep", "meta-coordinator"):
-            self.assertTrue((claude_dir / skill).is_symlink())
-            self.assertTrue((agents_dir / skill).is_symlink())
+            self.assertTrue((skills_dir / skill).is_symlink())
+        self.assertTrue((extensions_dir / "coordinator-watch.ts").is_symlink())
+        self.assertIn("Every required tool was found.", res.stdout)
+        removed = subprocess.run([str(ROOT / "install.sh"), "--remove"], capture_output=True, text=True, env=env)
+        self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
+        self.assertEqual(list(skills_dir.iterdir()) + list(extensions_dir.iterdir()), [])
         self.assertIn("required to start delegates", res.stdout)
 
     def test_coordinator_restart_start_honors_herdr_pin_and_split_inbox(self):
@@ -279,13 +284,13 @@ esac
         started_term = {
             "address": "t9", "name": None, "cwd": str(cwd),
             "labels": {"fleet.role": "coordinator", "fleet.domain": "demo", "inbox.session": "sess-c9", "herdr.space": "sp1", "herdr.tab": "tb1"},
-            "status": {"state": "idle", "app": "claude-code"}, "foreground": {"pid": 3001, "argv": ["claude"]}, "turn": 1,
+            "status": {"state": "idle", "app": "pi"}, "foreground": {"pid": 3001, "argv": ["pi"]}, "turn": 1,
         }
         self.sb.write_stub("hc", f"""
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/started" ]; then
-      echo '{{"terminals":[{{"address":"t9","agent":"claude-code","status":{{"state":"idle"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t9","agent":"pi","status":{{"state":"idle"}}}}]}}'
     else
       echo '{{"terminals":[]}}'
     fi ;;

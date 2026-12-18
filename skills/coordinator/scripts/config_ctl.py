@@ -65,22 +65,13 @@ def _app_installed(cli_name: str, bundle_name: str) -> dict:
     return {"installed": bool(cli_path or bundle), "cli": cli_path, "app": bundle}
 
 
-def _compact_hook_installed() -> bool:
-    settings_path = Path.home() / ".claude" / "settings.json"
-    if not settings_path.is_file():
-        return False
-    try:
-        settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return False
-    entries = ((settings.get("hooks") or {}).get("SessionStart") or [])
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        for hook in entry.get("hooks") or []:
-            if isinstance(hook, dict) and "fleet_status.py --after-compaction" in (hook.get("command") or ""):
-                return True
-    return False
+def _pi_agent_dir() -> Path:
+    return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent").expanduser()
+
+
+def _watch_extension_installed() -> bool:
+    """The coordinator-watch pi extension, which runs the fleet watcher and wakes the coordinator, is installed."""
+    return (_pi_agent_dir() / "extensions" / "coordinator-watch.ts").exists()
 
 
 def _watcher_check_scheduled() -> bool:
@@ -91,13 +82,12 @@ def _watcher_check_scheduled() -> bool:
 
 def detect_environment(config_path: Path) -> dict:
     git_info = _probe_tool("git")
-    claude_info = _probe_tool("claude")
+    pi_info = _probe_tool("pi")
     hc_info = _probe_tool("hc")
     tmux_info = _probe_tool("tmux", ("-V",))
     gh_info = _probe_tool("gh")
     herdr_app = _app_installed("herdr-app", "Herdr")
 
-    claude_agents_supported = bool(claude_info["installed"] and _check_exit_zero([claude_info["path"], "agents", "--help"]))
     gh_authenticated = bool(gh_info["installed"] and _check_exit_zero([gh_info["path"], "auth", "status"]))
     inbox_stores = [str(p) for p in sorted((Path.home() / ".claude" / "plugins" / "store").glob("inbox_*.json"))]
 
@@ -118,7 +108,7 @@ def detect_environment(config_path: Path) -> dict:
         "python_version": platform.python_version(),
         "tools": {
             "git": git_info,
-            "claude": {**claude_info, "agents_supported": claude_agents_supported},
+            "pi": pi_info,
             "hc": hc_info,
             "herdr_app": herdr_app,
             "tmux": tmux_info,
@@ -136,7 +126,7 @@ def detect_environment(config_path: Path) -> dict:
             "path": str(instr_path),
             "exists": instr_path.is_file(),
         },
-        "compact_hook_installed": _compact_hook_installed(),
+        "watch_extension_installed": _watch_extension_installed(),
         "watcher_check_scheduled": _watcher_check_scheduled(),
     }
 

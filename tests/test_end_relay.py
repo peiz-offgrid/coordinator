@@ -25,7 +25,7 @@ class TestDelegateEndRelay(unittest.TestCase):
         delegate["labels"].update({"inbox.session": "sess-d1", **(labels or {})})
         hc_script = f"""
 case "$1 $2" in
-  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
+  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"done"}}}}]}}' ;;
   "get t1") echo '{json.dumps(coord)}' ;;
   "get t2") echo '{json.dumps(delegate)}' ;;
   *) echo "unexpected hc $*" >&2; exit 9 ;;
@@ -65,7 +65,7 @@ esac
         delegate["labels"]["inbox.session"] = "sess-d1"
         self.sb.write_stub("hc", f"""
 case "$1 $2" in
-  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
+  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"done"}}}}]}}' ;;
   "get t1") echo '{json.dumps(coord)}' ;;
   "get t2") echo '{json.dumps(delegate)}' ;;
   "read --lines") echo shown ;;
@@ -108,7 +108,7 @@ esac
         def run_end(*flags: str):
             self.sb.write_stub("hc", f"""
 case "$1 $2" in
-  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t3","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
+  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"done"}}}},{{"address":"t3","agent":"pi","status":{{"state":"done"}}}}]}}' ;;
   "get t1") echo '{json.dumps(coord)}' ;;
   "get t2") echo '{json.dumps(delegate)}' ;;
   "get t3") echo '{json.dumps(other)}' ;;

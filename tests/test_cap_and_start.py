@@ -49,7 +49,7 @@ class TestDelegateCap(unittest.TestCase):
         self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns.\n\n## Open\n",
                             "## Later\n\n- Parked by mistake with its handle, session abcd1234.\n\n## Done\n")
         unlabelled = dict(make_terminal("t5", "d9", "demo", "working"), labels={"inbox.session": "abcd1234-0000"},
-                          foreground={"argv": ["claude"]})
+                          foreground={"argv": ["pi"]})
         tf = self.sb.root / "terms.json"
         tf.write_text(json.dumps([make_terminal("t1", None, "demo", "done", role="coordinator"), unlabelled]))
         res = self.sb.run_script(COORD_SCRIPTS / "delegate_cap.py", "--domain", "demo", "--terminals", str(tf))
@@ -113,9 +113,9 @@ class TestDelegateCap(unittest.TestCase):
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/spawned" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}},{{"address":"t2","agent":"claude-code","status":"idle"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}},{{"address":"t2","agent":"pi","status":"idle"}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}}]}}'
     fi
     ;;
   get)
@@ -140,11 +140,11 @@ esac
             env_extra={"HC_TERMINAL_ID": "t1"},
         )
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("env NODE_OPTIONS=--max-old-space-size=4096 claude", run_log.read_text())
+        self.assertIn("env NODE_OPTIONS=--max-old-space-size=4096 pi", run_log.read_text())
         self.assertIn(f"--label fleet.brief={brief.resolve()}", run_log.read_text())
         written = brief.read_text()
         self.assertTrue(written.startswith("# Brief\n"), written)
-        self.assertIn(f"~~~~text\n## Findings\n~~~~\n\n{brief_additions.SHELL_COMMANDS_LINE}\n\n## Report\n", written)
+        self.assertIn("~~~~text\n## Findings\n~~~~\n\n## Report\n", written)
         self.assertIn("`## Findings`", written)
         self.assertIn("`## Issues filed`", written)
         self.assertEqual(written.count("## Questions for the user"), 1, written)
@@ -189,12 +189,12 @@ esac
         delegate["labels"]["inbox.session"] = "sess-d1"
         delegate["status"]["msg"] = "1 shell still running"
         delegate["records"] = {"b1": {"state": "working", "title": "npm run dev"}}
-        mid_turn = dict(delegate, status={"state": "working", "app": "claude-code", "msg": "Running the tests"})
+        mid_turn = dict(delegate, status={"state": "working", "app": "pi", "msg": "Running the tests"})
 
         def run_end(terminal: dict):
             self.sb.write_stub("hc", f"""
 case "$1 $2" in
-  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}},{{"address":"t2","agent":"claude-code","status":"idle"}}]}}' ;;
+  "ls "*) echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}},{{"address":"t2","agent":"pi","status":"idle"}}]}}' ;;
   "get t1") echo '{json.dumps(coord)}' ;;
   "get t2") echo '{json.dumps(terminal)}' ;;
   "read --lines") echo shown ;;
@@ -212,7 +212,7 @@ esac
         self.assertEqual(ended.returncode, 0, ended.stdout + ended.stderr)
         self.assertIn("leftover tasks stopped with it", ended.stdout)
 
-    def test_delegate_end_gives_an_old_codex_record_its_exact_resume_command_before_its_cap_check(self):
+    def test_delegate_end_refuses_a_record_of_another_agent_with_its_session_before_its_cap_check(self):
         ended_dir = self.sb.state_dir / "ended"
         ended_dir.mkdir(parents=True)
         work = self.sb.root / "wt"
@@ -229,7 +229,7 @@ esac
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         hc_script = f"""
 case "$1" in
-  ls) echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}}]}}' ;;
+  ls) echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}}]}}' ;;
   get) echo '{json.dumps(coord)}' ;;
 esac
 """
@@ -239,7 +239,8 @@ esac
             env_extra={"HC_TERMINAL_ID": "t1"},
         )
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
-        self.assertIn(f"`codex resume codex-sess-1` in {work}", res.stdout + res.stderr)
+        self.assertIn("old-codex ran codex, which these scripts no longer start", res.stdout + res.stderr)
+        self.assertIn(f"in {work}: its session is codex-sess-1", res.stdout + res.stderr)
         self.assertFalse((self.sb.state_dir / "cap-checks.jsonl").exists())
 
     def test_delegate_end_preserves_effort_and_zero_turn_model_on_resume(self):
@@ -247,7 +248,7 @@ esac
         work.mkdir()
         run_log = self.sb.root / "hc_runs.log"
         settings = json.loads(self.sb.config_path.read_text())
-        settings["delegate_claude_args"] = ["--autocompact", "300000"]
+        settings["delegate_pi_args"] = ["--offline"]
         self.sb.config_path.write_text(json.dumps(settings))
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         delegate = make_terminal("t2", "d1", "demo", "done")
@@ -258,11 +259,11 @@ esac
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/ended" ] && [ ! -f "{self.sb.root}/resumed" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}}]}}'
     elif [ -f "{self.sb.root}/resumed" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}},{{"address":"t3","agent":"claude-code","status":"working"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}},{{"address":"t3","agent":"pi","status":"working"}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}},{{"address":"t2","agent":"claude-code","status":"done"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}},{{"address":"t2","agent":"pi","status":"done"}}]}}'
     fi
     ;;
   get)
@@ -299,7 +300,7 @@ esac
         )
         self.assertEqual(res_zero.returncode, 0, res_zero.stdout + res_zero.stderr)
         launched_zero = run_log.read_text()
-        self.assertIn("--resume sess-zero --model sonnet --effort low --autocompact 300000", launched_zero)
+        self.assertIn("pi --offline --name demo [task one] --session-id sess-zero --model sonnet --thinking low", launched_zero)
         self.assertIn("fleet.model=sonnet", launched_zero)
         self.assertIn("fleet.effort=low", launched_zero)
 
@@ -310,7 +311,7 @@ esac
             "task": "task two",
             "domain": "demo",
             "session": "sess-turned",
-            "program": "claude",
+            "program": "pi",
             "model": "sonnet",
             "effort": "low",
             "cwd": str(work),
@@ -324,18 +325,20 @@ esac
         )
         self.assertEqual(res_turned.returncode, 0, res_turned.stdout + res_turned.stderr)
         launched_turned = run_log.read_text()
-        self.assertIn("--resume sess-turned --effort low --autocompact 300000", launched_turned)
+        self.assertIn("pi --offline --name demo [task two] --session-id sess-turned --thinking low", launched_turned)
         self.assertIn("fleet.brief=/b/BRIEF.md", launched_turned)
         self.assertNotIn("--model sonnet", launched_turned)
 
     def test_delegate_start_resume_accepts_effort_and_zero_turn_model(self):
         work = self.sb.root / "wt"
         work.mkdir()
-        proj = self.sb.root / ".claude" / "projects" / "demo"
+        proj = self.sb.root / ".pi" / "agent" / "sessions" / "--demo--"
         proj.mkdir(parents=True)
-        (proj / "sess-crash.jsonl").write_text('{"type":"user","timestamp":"2026-11-23T00:00:00Z"}\n')
-        (proj / "sess-ok.jsonl").write_text(
-            '{"type":"assistant","timestamp":"2026-11-23T00:00:00Z","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":1}}}\n'
+        (proj / "2026-11-23T00-00-00-000Z_sess-crash.jsonl").write_text(
+            '{"type":"message","timestamp":"2026-11-23T00:00:00Z","message":{"role":"user","content":"go"}}\n')
+        (proj / "2026-11-23T00-00-00-000Z_sess-ok.jsonl").write_text(
+            '{"type":"message","timestamp":"2026-11-23T00:00:00Z","message":{"role":"assistant","content":[],'
+            '"stopReason":"stop"}}\n'
         )
         run_log = self.sb.root / "start_resume.log"
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
@@ -344,9 +347,9 @@ esac
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/up" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}},{{"address":"t2","agent":"claude-code","status":"idle"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}},{{"address":"t2","agent":"pi","status":"idle"}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":"done"}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":"done"}}]}}'
     fi
     ;;
   get)
@@ -358,7 +361,7 @@ case "$1" in
     echo '{{"address":"t2"}}'
     ;;
   read)
-    echo " Accessing workspace: Quick safety check: Is this a project you created or one you trust?"
+    echo " Trust project folder? This allows pi to load .pi settings and resources"
     ;;
 esac
 """
@@ -366,11 +369,11 @@ esac
         self.sb.write_stub("herdr-app", "echo '{}'\n")
         r1 = self.sb.run_script(
             COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "recover", "--cwd", str(work),
-            "--resume", "sess-crash", "--model", "sonnet", "--effort", "xhigh",
+            "--resume", "sess-crash", "--model", "sonnet", "--thinking", "xhigh",
             env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)},
         )
         self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
-        self.assertIn("--resume sess-crash --model sonnet --effort xhigh", run_log.read_text())
+        self.assertIn("--session-id sess-crash --model sonnet --thinking xhigh", run_log.read_text())
         self.assertIn("sonnet xhigh; resumed", r1.stdout)
 
         (self.sb.root / "up").unlink()
@@ -379,7 +382,7 @@ esac
         ended_dir.mkdir(parents=True, exist_ok=True)
         (ended_dir / "sess-ok.json").write_text(json.dumps({
             "name": "d1", "task": "recover", "domain": "demo", "session": "sess-ok",
-            "program": "claude", "model": "sonnet", "effort": "xhigh", "cwd": str(work), "brief": "/b/BRIEF.md",
+            "program": "pi", "model": "sonnet", "effort": "xhigh", "cwd": str(work), "brief": "/b/BRIEF.md",
             "ended_at": "2026-11-23T00:00:00+00:00",
         }))
         r2 = self.sb.run_script(
@@ -388,7 +391,7 @@ esac
             env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)},
         )
         self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
-        self.assertIn("--resume sess-ok --effort xhigh", run_log.read_text())
+        self.assertIn("--session-id sess-ok --thinking xhigh", run_log.read_text())
         self.assertIn("fleet.model=sonnet", run_log.read_text())
         self.assertIn("fleet.effort=xhigh", run_log.read_text())
         self.assertIn("fleet.brief=/b/BRIEF.md", run_log.read_text())

@@ -1,5 +1,5 @@
-"""What a herdr-core terminal is as a fleet agent: the agent record the coordinator scripts read, whether it runs
-Claude Code or Codex, and how long it has been quiet."""
+"""What a herdr-core terminal is as a fleet agent: the agent record the coordinator scripts read, which pi session
+it runs, and how long it has been quiet."""
 
 from __future__ import annotations
 
@@ -7,15 +7,17 @@ import datetime as dt
 import os
 
 from background_tasks import only_waiting, still_running
-from claude_transcripts import last_response
-from fleet_sessions import session_of, session_of_process
+from fleet_sessions import session_of
+from pi_sessions import last_response
 from terminal_fields import label_count, session_in_arguments, status_since
 
-AGENT_PROGRAM = "claude-code"
-CLAUDE = "claude"
-CODEX = "codex"
-AGENT_COMMANDS = (CLAUDE, CODEX)
-AGENT_NAMES = {CLAUDE: "Claude Code", CODEX: "Codex"}
+AGENT_PROGRAM = "pi"
+PI = "pi"
+AGENT_COMMANDS = (PI,)
+AGENT_NAMES = {PI: "pi"}
+# The pi session a terminal runs now. The coordinator-watch pi extension sets it at each session start, so it
+# follows /new, /resume and /fork. delegate_start.py sets fleet.session to the id it starts a delegate with.
+PI_SESSION_LABEL = "pi.session"
 
 
 def as_agent(terminal: dict) -> dict:
@@ -56,18 +58,16 @@ def as_agent(terminal: dict) -> dict:
 
 
 def session_of_terminal(terminal: dict) -> str:
-    """The session the terminal's agent runs. A Claude Code process's own session comes first, so a fleet.session
-    label left from a Codex delegate cannot name it. A Codex delegate's session is its fleet.session label."""
+    """The pi session the terminal's agent runs: the pi.session label the extension keeps current comes first, then
+    the fleet.session label delegate_start.py set. pi hides its arguments from herdr-core, so they come last."""
     labels = terminal.get("labels") or {}
     foreground = terminal.get("foreground") or {}
-    runs_claude_code = program_of(terminal) == CLAUDE
-    own_session = session_of_process(foreground.get("pid")) if runs_claude_code else ""
-    return (own_session or labels.get("fleet.session") or labels.get("inbox.session")
+    return (labels.get(PI_SESSION_LABEL) or labels.get("fleet.session") or labels.get("inbox.session")
             or session_in_arguments(foreground.get("argv") or []))
 
 
 def runs_an_agent(listed_terminal: dict) -> bool:
-    """A terminal as `hc ls` lists it: its foreground program is Claude Code, or reports a status."""
+    """A terminal as `hc ls` lists it: its foreground program is pi, or reports a status."""
     return listed_terminal.get("agent") == AGENT_PROGRAM or listed_terminal.get("status") is not None
 
 
@@ -75,11 +75,12 @@ SETTLED_STATUSES = ("idle", "done", "blocked", "error")
 
 
 def quiet_since(agent: dict, now: dt.datetime) -> dt.datetime | None:
-    """When the delegate last responded: from its Claude Code transcript, or for Codex, whose transcript these
-    scripts do not read, when herdr-core last saw its status change while settled. None when unknown."""
-    if agent.get("program") == CODEX:
-        return agent.get("status_since") if agent.get("status") in SETTLED_STATUSES else None
-    return last_response(session_of(agent), now)
+    """When the delegate last responded: from its pi session file, or when no file is found, when herdr-core last
+    saw its status change while settled. None when unknown."""
+    responded = last_response(session_of(agent), now)
+    if responded is None and agent.get("status") in SETTLED_STATUSES:
+        return agent.get("status_since")
+    return responded
 
 
 def foreground_command(terminal: dict) -> str:
@@ -88,12 +89,8 @@ def foreground_command(terminal: dict) -> str:
 
 
 def program_of(terminal: dict) -> str:
-    """The agent in the terminal's foreground. When none runs there, CODEX for a terminal labelled
-    fleet.agent=codex, else CLAUDE."""
-    command = foreground_command(terminal)
-    if command in AGENT_COMMANDS:
-        return command
-    return CODEX if (terminal.get("labels") or {}).get("fleet.agent") == CODEX else CLAUDE
+    """The agent program: pi is the only one these scripts start."""
+    return PI
 
 
 def agent_started_from_its_shell(terminal: dict) -> bool:

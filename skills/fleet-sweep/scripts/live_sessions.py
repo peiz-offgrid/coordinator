@@ -11,7 +11,8 @@ import assignments  # noqa: E402
 import fleet  # noqa: E402
 from check_error import CheckError  # noqa: E402
 
-AGENT_PROGRAMS = ("claude", "codex")
+# pi is what the coordinator starts; any other coding agent found in a worktree still holds it.
+AGENT_PROGRAMS = ("pi", "claude", "codex")
 
 
 def herdr_sessions():

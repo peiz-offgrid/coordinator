@@ -3,7 +3,8 @@
 Tell a coordinator that no fleet watcher is running for its domain.
 
 A coordinator arms its watcher again only when something wakes it. After a
-usage limit, a network error or a restart of Claude Code, nothing does. This
+usage limit, a network error or a restart of pi, nothing does: the
+coordinator-watch extension stops its watcher with the session. This
 check runs outside every session, from a scheduler such as launchd or cron,
 every ten minutes. SETUP.md has an example of each.
 

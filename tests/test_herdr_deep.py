@@ -219,9 +219,9 @@ class TestRestartRegroupingAndParentLabel(unittest.TestCase):
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/up" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"working"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"working"}}}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}}]}}'
     fi ;;
   get)
     if [ "$2" = "t1" ]; then echo '{json.dumps(coord)}'; else echo '{json.dumps(spawned)}'; fi ;;
@@ -242,10 +242,6 @@ esac
         cwd.mkdir()
         wt = self.sb.root / "wt"
         wt.mkdir()
-        sess_dir = self.sb.root / ".claude" / "sessions"
-        sess_dir.mkdir(parents=True)
-        (sess_dir / "2001.json").write_text(json.dumps({"sessionId": "sess-d1"}))
-        (sess_dir / "3001.json").write_text(json.dumps({"sessionId": "sess-coord-new"}))
 
         assignments.save_assignment({
             "name": "d1",
@@ -258,10 +254,12 @@ esac
         }, state_dir=self.sb.state_dir)
 
         delegate_term = make_terminal("t2", "d1", "demo", "idle")
-        delegate_term["foreground"] = {"pid": 2001, "argv": ["claude"]}
+        delegate_term["foreground"] = {"pid": 2001, "argv": ["pi"]}
+        delegate_term["labels"]["pi.session"] = "sess-d1"
         delegate_term["labels"]["fleet.parent"] = "t1"
         new_coord = make_terminal("t9", None, "demo", "idle", role="coordinator")
-        new_coord["foreground"] = {"pid": 3001, "argv": ["claude"]}
+        new_coord["foreground"] = {"pid": 3001, "argv": ["pi"]}
+        new_coord["labels"]["pi.session"] = "sess-coord-new"
         new_coord["cwd"] = str(cwd)
 
         label_log = self.sb.root / "hc_label.log"
@@ -269,9 +267,9 @@ esac
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/started" ]; then
-      echo '{{"terminals":[{{"address":"t2","agent":"claude-code","status":{{"state":"idle"}}}},{{"address":"t9","agent":"claude-code","status":{{"state":"idle"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t2","agent":"pi","status":{{"state":"idle"}}}},{{"address":"t9","agent":"pi","status":{{"state":"idle"}}}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t2","agent":"claude-code","status":{{"state":"idle"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t2","agent":"pi","status":{{"state":"idle"}}}}]}}'
     fi ;;
   get)
     if [ "$2" = "t2" ]; then echo '{json.dumps(delegate_term)}'; else echo '{json.dumps(new_coord)}'; fi ;;
@@ -311,13 +309,11 @@ esac
         d_notes = make_terminal("t3", "notes-kid", "demo", "idle")
         del d_notes["labels"]["fleet.domain"]
         del d_notes["labels"]["fleet.task"]
-        d_notes["foreground"] = {"pid": 4001, "argv": ["claude"]}
+        d_notes["foreground"] = {"pid": 4001, "argv": ["pi"]}
+        d_notes["labels"]["pi.session"] = "sess-notes-only"
         d_fail = make_terminal("t4", "fail-kid", "demo", "idle")
-        d_fail["foreground"] = {"pid": 4002, "argv": ["claude"]}
-        sess_dir = self.sb.root / ".claude" / "sessions"
-        sess_dir.mkdir(parents=True, exist_ok=True)
-        (sess_dir / "4001.json").write_text(json.dumps({"sessionId": "sess-notes-only"}))
-        (sess_dir / "4002.json").write_text(json.dumps({"sessionId": "sess-b"}))
+        d_fail["foreground"] = {"pid": 4002, "argv": ["pi"]}
+        d_fail["labels"]["pi.session"] = "sess-b"
 
         assignments.save_assignment({
             "name": "fail-kid", "domain": "demo", "session": "sess-b", "cwd": str(repo),
@@ -326,7 +322,7 @@ esac
 
         self.sb.write_stub("hc", f"""
 case "$1" in
-  ls) echo '{{"terminals":[{{"address":"t3","agent":"claude-code","status":{{"state":"idle"}}}},{{"address":"t4","agent":"claude-code","status":{{"state":"idle"}}}}]}}' ;;
+  ls) echo '{{"terminals":[{{"address":"t3","agent":"pi","status":{{"state":"idle"}}}},{{"address":"t4","agent":"pi","status":{{"state":"idle"}}}}]}}' ;;
   get)
     if [ "$2" = "t3" ]; then echo '{json.dumps(d_notes)}'; else echo '{json.dumps(d_fail)}'; fi ;;
   label)

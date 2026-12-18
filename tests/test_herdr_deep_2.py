@@ -46,13 +46,11 @@ esac
         ls_calls.unlink()
         self.sb.write_notes("demo", "# demo\n\n## Boundary\nOwns.\n\n## Open\n- t: `sess-d5`\n")
         d5 = make_terminal("t5", "d5", "demo", "idle")
-        d5["foreground"] = {"pid": 5001, "argv": ["claude"]}
-        sess_dir = self.sb.root / ".claude" / "sessions"
-        sess_dir.mkdir(parents=True, exist_ok=True)
-        (sess_dir / "5001.json").write_text(json.dumps({"sessionId": "sess-d5"}))
+        d5["foreground"] = {"pid": 5001, "argv": ["pi"]}
+        d5["labels"]["pi.session"] = "sess-d5"
         self.sb.write_stub("hc", f"""
 case "$1" in
-  ls) echo line >> "{ls_calls}"; echo '{{"terminals":[{{"address":"t5","agent":"claude-code","status":{{"state":"idle"}}}}]}}' ;;
+  ls) echo line >> "{ls_calls}"; echo '{{"terminals":[{{"address":"t5","agent":"pi","status":{{"state":"idle"}}}}]}}' ;;
   get) echo '{json.dumps(d5)}' ;;
   label) exit 0 ;;
 esac

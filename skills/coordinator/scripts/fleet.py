@@ -3,7 +3,7 @@ What the coordinator scripts share: who the coordinators and their delegates
 are, which repos a domain works in, and which delegates were ended.
 
 The fleet runs in herdr-core terminals, read with `hc`. An agent is a live
-terminal whose foreground program is Claude Code or Codex, or reports a
+terminal whose foreground program is pi, or reports a
 status, as coding agents do and shells do not. Each one carries its terminal
 address, such as t7, which `hc send`, `hc read` and `hc get` take.
 
@@ -17,10 +17,10 @@ A delegate belongs to a domain when its terminal carries
 fleet.domain=<domain>, or carries no fleet.domain label and the notes'
 Open or Later section names its session id. delegate_start.py sets the label.
 
-A Claude Code delegate's session is the one Claude Code keeps a file for. A
-Codex delegate cannot be given a session id when it starts, so
-delegate_start.py makes one and writes it on its terminal as fleet.session,
-with fleet.agent=codex.
+A delegate's session is the pi session delegate_start.py starts it with
+(`pi --session-id <id>`), written on its terminal as fleet.session, with
+fleet.agent=pi. The coordinator-watch pi extension keeps a pi.session label
+on every pi terminal current, which pi_sessions.py reads the files of.
 
 An ended delegate is one its coordinator closed with delegate_end.py. Its
 record in <state_dir>/ended/ holds what resuming it needs.
@@ -42,11 +42,12 @@ from pathlib import Path
 from typing import Callable
 from assignments import overlay_assignments
 from check_error import CheckError
-from claude_transcripts import (
+from pi_sessions import (
     HOME,
-    claude_code_version,
+    last_reply,
     last_response,
     parse_time,
+    pi_version,
     transcript_marks,
     transcript_of,
 )
@@ -57,8 +58,7 @@ import terminal_snapshot
 from fleet_sessions import ENDED_DIR, ended_record_path, ended_records, session_of
 from terminal_agents import (
     AGENT_NAMES,
-    CLAUDE,
-    CODEX,
+    PI,
     agent_started_from_its_shell,
     as_agent,
     program_of,
@@ -75,7 +75,7 @@ SHORT_SESSION_ID = 8
 COMMAND_TIMEOUT_SECONDS = 60
 SEND_TIMEOUT_SECONDS = COMMAND_TIMEOUT_SECONDS + 60
 HC_NOT_FOUND = 3
-DELEGATE_FLAGS = [str(arg) for arg in CONFIG["delegate_claude_args"]]
+DELEGATE_FLAGS = [str(arg) for arg in CONFIG["delegate_pi_args"]]
 TERMINAL_NAME = re.compile(r"[a-z0-9_-]{1,32}")
 TAB_REQUEST_LABEL = "coordinator.tab-request"
 TAB_NAME_MAX_CHARS = 100
@@ -227,6 +227,20 @@ class Fleet:
         return self.repos_worked_in(domain) | backlog_repos(self.text(domain), self.checkouts)
 
 
+PI_THINKING_LEVELS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def pi_command(session: str, tab_label: str, extra_args: list[str], model: str | None = None,
+               thinking: str | None = None, first_message: str | None = None) -> list[str]:
+    """The command that starts a pi delegate, or starts its session again: `pi --session-id <id>` opens the
+    folder's session with that id when it exists and creates it otherwise. model is a pi model pattern such as
+    anthropic/claude-sonnet-5-5, thinking one of PI_THINKING_LEVELS. first_message, when given, is the session's
+    first prompt."""
+    return [PI, *[str(arg) for arg in extra_args], "--name", tab_label, "--session-id", session,
+            *(["--model", model] if model else []), *(["--thinking", thinking] if thinking else []),
+            *(["--", first_message] if first_message else [])]
+
+
 FLEET_NOT_SHOWN = "hc is not on PATH, so the fleet is not shown: no live delegate is listed."
 
 
@@ -259,8 +273,8 @@ def launch(name: str | None, cwd: str, tab_label: str, space: str, labels: dict[
            waiting_screen: Callable[[str], str] | None = None) -> dict:
     """Start a coding agent in a new herdr-core terminal shown in the Herdr app.
 
-    program is the agent's command and its arguments, such as ["claude",
-    "--model", "opus"]. With a parent, the app lists the new agent under that
+    program is the agent's command and its arguments, such as ["pi",
+    "--model", "anthropic/claude-opus-5-5"]. With a parent, the app lists the new agent under that
     terminal's agent and the terminal keeps running when the parent's program
     ends, and ends when the agent exits. Without one, the terminal keeps a
     shell when the agent exits. The
@@ -300,7 +314,7 @@ def agent_showed_in(address: str, waiting_screen: Callable[[str], str] | None = 
 
     Without waiting_screen, an agent in the terminal's foreground counts as started. With it, an agent counts as
     started at once only when it reports a working or done status. Otherwise its screen is read first, because
-    Claude Code is the terminal's foreground program while it shows its trust screen. When the wait ends with
+    pi is the terminal's foreground program while it shows its project-trust screen. When the wait ends with
     neither, an agent in the foreground still counts as started.
     """
     deadline = time.time() + SECONDS_TO_WAIT_FOR_AGENT

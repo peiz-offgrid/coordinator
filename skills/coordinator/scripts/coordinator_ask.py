@@ -20,8 +20,8 @@ def ask_text(reason: str, inbox_enabled: bool = True) -> str:
         "This session will exit and a new one will start in this terminal. Take the restart steps in your coordinator "
         f"skill's restart.md now: {close_inbox}bring your notes' Open section up to "
         "date in place, with every delegate handle and every open ask as an Ask: sentence with its options, add no "
-        "new section, and commit it when Git tracks it, then stop your "
-        f"fleet watcher, monitors and background tasks. Start nothing new. When that is done, reply with the single "
+        "new section, and commit it when Git tracks it, then disarm your "
+        f"fleet watcher (coordinator_watch, action disarm) and background tasks. Start nothing new. When that is done, reply with the single "
         f"line \"{READY}\"."
     )
 

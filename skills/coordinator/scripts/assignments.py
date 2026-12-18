@@ -123,7 +123,7 @@ def save_assignment(record: dict, state_dir: Path | str | None = None) -> Path:
             "session": record["session"],
             "cwd": record["cwd"],
             "runtime": record["runtime"],
-            "program": record.get("program") or "claude",
+            "program": record.get("program") or "pi",
             "task": record.get("task"),
             "brief": record.get("brief"),
             "model": record.get("model"),

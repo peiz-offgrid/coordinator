@@ -1,5 +1,10 @@
 # Coordinator
-### A higher-level agentic workflow for Claude Code and Herdr
+### A higher-level agentic workflow for pi and Herdr
+
+This is a pi-only fork of [petekp/coordinator](https://github.com/petekp/coordinator),
+which runs on Claude Code. The coordinator and every delegate are
+[pi](https://github.com/earendil-works/pi) sessions, and a small pi extension, `pi/extensions/coordinator-watch.ts`,
+runs the fleet watcher and wakes the coordinator.
 
 Coordinator turns one coding-agent session into a manager for a body of
 work. You give it a domain, such as a repo or a product area, and send it
@@ -9,14 +14,14 @@ It watches those sessions, relays their questions to you, checks their
 work, and cleans up when a task lands. You talk to one session, and up to
 three others work in parallel.
 
-It is a pair of skills for [Claude Code](https://claude.com/claude-code),
-with Python scripts that drive [Herdr](https://herdr.dev). Herdr runs each
+It is a set of skills and an extension for pi, with Python scripts that
+drive [Herdr](https://herdr.dev). Herdr runs each
 agent in a terminal that stays alive and shows them all in one app.
 
 ## How it works
 
-- The coordinator is a Claude Code session you start with
-  `/coordinator <domain or project>`. It owns one domain and keeps its state in
+- The coordinator is a pi session you start with
+  `/skill:coordinator <domain or project>`. It owns one domain and keeps its state in
   two Markdown files, its **notes**. The notes file says what the domain
   covers, what you approved for good and what is in flight, and the
   coordinator reads it whole at every start. A second file holds parked
@@ -27,8 +32,9 @@ agent in a terminal that stays alive and shows them all in one app.
   worktree, a brief that says what done looks like and where to stop, and a
   tab in the Herdr app listed under the coordinator. A delegate writes a
   `REPORT.md` when it stops.
-- The watcher, `fleet_watch.py`, runs in the background and wakes the
-  coordinator when a delegate finishes, asks something or gets stuck. It
+- The watcher, `fleet_watch.py`, runs beside the coordinator's session,
+  started by the coordinator-watch extension's `coordinator_watch` tool, and
+  wakes the coordinator with a follow-up message when a delegate finishes, asks something or gets stuck. It
   also wakes it when a pull request is merged, fails its checks or gets a
   review, and when an issue, or someone else's pull request, opens in one
   of the domain's repos and neither the notes nor the coordinator's
@@ -52,23 +58,20 @@ batches of at most five, each with its options and a recommendation.
 |---|---|
 | [herdr-core](https://herdr.dev) (`hc`) | runs every agent in a terminal that outlives the app |
 | [Herdr app](https://herdr.dev) (`herdr-app`) | shows each delegate in its own tab |
-| [Claude Code](https://claude.com/claude-code) | runs the coordinator and, unless you choose Codex for them, its delegates |
+| [pi](https://github.com/earendil-works/pi) | runs the coordinator and its delegates |
 | Python 3.9 or newer | runs the scripts, which use only the standard library |
 | git | worktrees and branches |
 | [gh](https://cli.github.com), signed in | pull request status, for domains with a GitHub repo |
 
 Optional:
 
-- Codex, for delegates you choose to run on Codex.
-- The [inbox](https://github.com/petekp/inbox) mod for Claude Code collects
-  every question in one pane. The scripts read its saved questions when it
-  is installed.
 - The Coordinator layout for Herdr is in `herdr/`, described under
   [Herdr sidebar](#herdr-sidebar). Its sidebar names the tabs the scripts
   start. Without it, those tabs keep the app's default names.
+- A pi subagent extension, such as pi-subagents, for the reading and
+  reviews the coordinator hands to subagents.
 
-Tested on macOS with herdr-core 0.1.21, the Herdr app 0.1.15 and Claude Code
-2.1.325.
+Tested on macOS with herdr-core and the Herdr app, and pi 1.10.0.
 
 Install herdr-core with:
 
@@ -80,27 +83,18 @@ and download the Herdr app from [herdr.dev](https://herdr.dev).
 
 ## Install
 
-To have an agent do it, paste this into Claude Code:
-
-```
-Set up the coordinator workflow by following https://raw.githubusercontent.com/petekp/coordinator/main/SETUP.md
-```
-
-It installs Herdr, these skills and the Inbox plugin, and offers the
-[Herdr sidebar](#herdr-sidebar), asking before each step. To install by hand:
-
 ```sh
-git clone https://github.com/petekp/coordinator.git ~/src/coordinator
-~/src/coordinator/install.sh
+git clone -b pi https://github.com/geminionepl/coordinator.git ~/src/pi-coordinator
+~/src/pi-coordinator/install.sh
 ```
 
-`install.sh` links both skills into `~/.claude/skills`, where Claude Code
-finds them, and `~/.agents/skills`. It then checks
-for the tools above. Keep the clone where it is: the links point into it.
-To update, run `git pull` in the clone. At its first wake-up each day, the
-fleet watcher checks whether the clone is behind its upstream, and the
-coordinator tells you when it is. It never pulls by itself. To uninstall, run
-`~/src/coordinator/install.sh --remove`, then delete the clone.
+`install.sh` links the four skills into `~/.pi/agent/skills` and the
+coordinator-watch extension into `~/.pi/agent/extensions`
+(`PI_SKILLS_DIR` and `PI_EXTENSIONS_DIR` choose others), then checks for the
+tools above. Keep the clone where it is: the links point into it. Run
+`/reload` in open pi sessions. To update, run `git pull` in the clone. To
+uninstall, run `~/src/pi-coordinator/install.sh --remove`, then delete the
+clone. SETUP.md walks an agent through the whole setup.
 
 ## Coordinator-first layout for Herdr, with the Inbox mod
 
@@ -135,7 +129,7 @@ asks about the rest. The agent asks at install whether to keep the check.
 ## Configure
 
 Every setting has a default, so you can skip this at first. To customize
-settings interactively, run `/coordinator-setup` in Claude Code or inspect and
+settings interactively, run `/skill:coordinator-setup` in pi or inspect and
 update settings from a terminal with `scripts/config_ctl.py` (`--detect`,
 `--show`, `--set`, `--check`). By hand, copy `config.example.json` to
 `~/.config/coordinator/config.json`, delete the keys you don't need, and edit
@@ -149,7 +143,7 @@ another config file. Supports `profiles` and per-domain overrides (`domains`).
 | `state_dir` | ended delegates, the cap check's log, the global slot order, the watcher's state and the snapshot of live terminals that fleet scripts share | `~/.local/state/coordinator` |
 | `new_prs` | `all` or `none`. With `none`, the fleet watcher prints no line for pull requests that other accounts open and does not ask GitHub for them; `issue` lines are unchanged. Often set under `domains.<domain>` | `all` |
 | `keep_running` | domains whose delegates are never ended for being quiet | none |
-| `delegate_claude_args` | extra Claude Code arguments for every delegate, such as `["--autocompact", "300000"]` | none |
+| `delegate_pi_args` | extra pi arguments for every delegate, such as `["--thinking", "medium"]`; flags that pick the session are refused | none |
 | `delegate_env` | environment variables set for every delegate | `{}` |
 | `inbox_store` | the inbox's saved state, needed only when more than one exists | found on its own |
 | `notes_limit_kb` | most kilobytes the coordinator reads at each start: the whole notes file, or everything outside Done in an older notes file that still holds Later and Done. At 20, `fleet_status.py --resume` usually prints the notes and the fleet's status in under 30,000 characters, the size at which a tool result can lose its middle, and warns when it does not. Leave it unset to give each shape its own default; a value you set applies to both. `backlog_limit_kb` is its older name | 20, or 40 for a file in one piece |
@@ -167,8 +161,8 @@ each change to the notes.
 ## First run
 
 1. Open the Herdr app and a terminal tab in it.
-2. Start Claude Code in the repo you want coordinated, and run
-   `/coordinator <domain>`, for example `/coordinator web-app`.
+2. Start pi in the repo you want coordinated, and run
+   `/skill:coordinator <domain>`, for example `/skill:coordinator web-app`.
 3. The coordinator asks what the domain covers, creates its notes, and
    reports what it found.
 4. Send it a request. For anything bigger than a few files it starts a
@@ -180,7 +174,7 @@ requests and open questions.
 To start a coordinator for another domain in its own tab:
 
 ```sh
-~/.claude/skills/coordinator/scripts/coordinator_restart.py start <domain> --cwd <repo> --space <space id>
+~/.pi/agent/skills/coordinator/scripts/coordinator_restart.py start <domain> --cwd <repo> --space <space id>
 ```
 
 The space id is the `herdr.space` label that `hc get <terminal>` shows for any terminal in that space.
@@ -211,12 +205,15 @@ Each script's `--help` covers it in full.
 - Removing a worktree moves its ignored files, such as `.env` and
   `.scratch/`, into `<main checkout>/.scratch/parked/`. Nothing here
   deletes parked folders, so clear them out now and then.
-- Delegates run in your Claude Code permission mode. In the default mode
-  each one stops at permission prompts, and at the folder trust prompt in
-  each new worktree, until you answer in its tab.
+- pi asks no permission before tool calls, so delegates act with your
+  account's permissions unattended. A delegate stops at pi's "Trust project
+  folder?" screen only in a folder with project `.pi` resources and no saved
+  decision, until you answer in its tab.
+- The petekp/inbox plugin does not support pi, so asks live in the
+  coordinator's replies and notes, and the sidebar's inbox counts stay empty.
 - Delegates start through your login shell when it is zsh, bash or another
   POSIX shell, so they get your PATH. With fish or another non-POSIX shell
-  they start through `/bin/sh`, and need `hc`, `claude` and `python3` on
+  they start through `/bin/sh`, and need `hc`, `pi` and `python3` on
   its PATH.
 
 ## License

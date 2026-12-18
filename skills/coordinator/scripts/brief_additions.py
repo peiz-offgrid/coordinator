@@ -1,5 +1,4 @@
-"""What delegate_start.py adds to a brief before the delegate reads it: the report headings it lacks, and for a
-Claude Code delegate the line on the shell commands Claude Code's permission check stops at."""
+"""What delegate_start.py adds to a brief before the delegate reads it: the report headings it lacks."""
 
 from __future__ import annotations
 
@@ -9,13 +8,6 @@ import watch_agents
 from check_error import CheckError
 
 BRIEF_TEMPLATE = Path(__file__).resolve().parent.parent / "brief.md"
-SHELL_COMMANDS_LINE = (
-    "Claude Code's permission check stops for the user's answer at a shell command it cannot fully parse, such as "
-    "`sh -c`, or `rm` on a variable or a glob. Run one literal command per shell call, and put a multi-step check "
-    "in a `.scratch/` script that you run with `sh <file>`."
-)
-
-
 def report_section(coordinator_address: str) -> str:
     """brief.md's Report section, from its heading to the end of the brief template's code block."""
     lines = BRIEF_TEMPLATE.read_text(encoding="utf-8").splitlines()
@@ -96,30 +88,4 @@ def add_report_section(brief: str, coordinator_address: str) -> bool:
         addition += line_break
     with path.open("w", encoding="utf-8", newline="") as written:
         written.write(head + addition + tail)
-    return True
-
-
-def add_shell_commands_line(brief: str) -> bool:
-    """Add SHELL_COMMANDS_LINE to a brief that lacks it, before its Report heading or at its end. True when it did."""
-    path = Path(brief)
-    with path.open(encoding="utf-8", newline="") as opened:
-        text = opened.read()
-    if SHELL_COMMANDS_LINE in text:
-        return False
-    outside_code, closing_line = watch_agents.read_fences(text)
-    report = next((number for number, (_, title) in watch_agents.headings_in(outside_code).items() if title == "report"),
-                  None)
-    line_break = "\r\n" if "\r\n" in text else "\n"
-    if report is None:
-        head, tail = text, ""
-        if head and not head.endswith(("\n", "\r")):
-            head += line_break
-        if closing_line:
-            head += closing_line + line_break
-    else:
-        lines = text.splitlines(keepends=True)
-        head, tail = "".join(lines[:report]), line_break + "".join(lines[report:])
-    head = head.rstrip("\r\n") + line_break * 2 if head.strip() else ""
-    with path.open("w", encoding="utf-8", newline="") as written:
-        written.write(head + SHELL_COMMANDS_LINE + line_break + tail)
     return True

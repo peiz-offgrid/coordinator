@@ -41,7 +41,7 @@ DEFAULTS = {
     "new_prs": "all",
     "instructions_file": None,
     "keep_running": [],
-    "delegate_claude_args": [],
+    "delegate_pi_args": [],
     "delegate_env": {},
     "inbox_store": None,
     "notes_limit_kb": None,
@@ -59,12 +59,14 @@ DEFAULTS = {
 TYPES_OF_UNSET_DEFAULTS = {"notes_limit_kb": int, "done_limit_kb": int, "instructions_file": str, "inbox_store": str, "active_profile": str, "improvements_owner": str}
 OLDER_NAMES = {"backlog_dir": "notes_dir", "backlog_limit_kb": "notes_limit_kb"}
 # Accepted and ignored so older config files keep working during upgrade.
-DEPRECATED_KEYS = {"pr_limits", "delegate_codex_overrides", "runtime"}
+DEPRECATED_KEYS = {"pr_limits", "delegate_codex_overrides", "delegate_claude_args", "runtime"}
 # The deprecated keys a profile or a domain could once set.
 DEPRECATED_OVERRIDE_KEYS = {"runtime"}
 
-STRING_LIST_KEYS = {"keep_running", "delegate_claude_args", "user_names", "open_ask_patterns"}
-BLOCKED_CLAUDE_FLAGS = ("--session-id", "--resume", "-r", "--continue", "-c", "--name", "-n", "--bg", "--background")
+STRING_LIST_KEYS = {"keep_running", "delegate_pi_args", "user_names", "open_ask_patterns"}
+# pi flags that would change which session a delegate runs, or take it out of interactive mode.
+BLOCKED_PI_FLAGS = ("--session-id", "--session", "--resume", "-r", "--continue", "-c", "--fork", "--no-session",
+                    "--name", "-n", "--print", "-p", "--mode", "--session-dir")
 ENUM_VALUES = {
     "github": {"auto", "on", "off"},
     "inbox": {"auto", "on", "off"},
@@ -89,7 +91,7 @@ DOMAIN_OVERRIDE_KEYS = {
     "github",
     "inbox",
     "new_prs",
-    "delegate_claude_args",
+    "delegate_pi_args",
     "delegate_env",
     "instructions_file",
     "keep_running",
@@ -130,10 +132,10 @@ def _validate_layer(raw: dict, source: str, *, allowed_keys: set[str], allow_ali
         if key in STRING_LIST_KEYS:
             if not all(isinstance(item, str) for item in value):
                 raise ValueError(f"{source}: {key} must be a JSON list of strings")
-        if key == "delegate_claude_args":
+        if key == "delegate_pi_args":
             for arg in value:
-                if arg in BLOCKED_CLAUDE_FLAGS or any(arg.startswith(f"{flag}=") for flag in BLOCKED_CLAUDE_FLAGS):
-                    raise ValueError(f"{source}: delegate_claude_args cannot set {arg}; Coordinator owns session identity")
+                if arg in BLOCKED_PI_FLAGS or any(arg.startswith(f"{flag}=") for flag in BLOCKED_PI_FLAGS):
+                    raise ValueError(f"{source}: delegate_pi_args cannot set {arg}; Coordinator owns session identity")
         if key in ENUM_VALUES and value not in ENUM_VALUES[key]:
             allowed = ", ".join(sorted(ENUM_VALUES[key]))
             raise ValueError(f"{source}: {key} must be one of {allowed}")

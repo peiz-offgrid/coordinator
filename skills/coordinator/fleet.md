@@ -14,9 +14,10 @@ They find its delegates by the `fleet.domain` label that `delegate_start.py`
 sets, or by a session id in the notes' Open or Later section.
 `delegate_start.py` also sets `fleet.task`, `fleet.model` and
 `fleet.effort` when it has them, `fleet.brief`, the brief's absolute
-path, and `fleet.agent`, `claude` or `codex`. A Codex delegate also gets
-`fleet.session`, the session id the script made for it. The Codex session
-hook (SETUP.md) adds `codex.session`, Codex's own session id. The watcher and `delegate_end.py` read the `REPORT.md` beside that
+path, `fleet.agent=pi`, and `fleet.session`, the pi session id it started
+the delegate with. The coordinator-watch pi extension keeps a `pi.session`
+label on every pi terminal current, which wins over `fleet.session` after a
+`/new`. The watcher and `delegate_end.py` read the `REPORT.md` beside that
 brief first.
 
 `<scripts>` below is this skill's `scripts/` folder.
@@ -46,22 +47,24 @@ the tab and do not send again.
 
 ## Watch
 
-- One watcher for the whole fleet. Run it as a background command, with
-  Bash `run_in_background` and no trailing `&`. By default it names only
-  your domain:
-
-  ```bash
-  <scripts>/fleet_watch.py --domain <domain>
-  ```
+- One watcher for the whole fleet. Arm it with the `coordinator_watch` tool,
+  which the coordinator-watch pi extension adds: action `arm`, domain
+  `<domain>`. Never start `fleet_watch.py` from bash: its exit could not
+  wake you, so it refuses to start. The extension runs
+  `<scripts>/fleet_watch.py --domain <domain>` beside your session, and each
+  time it exits with lines for you, they arrive as a follow-up message that
+  starts your next turn. It then arms the watcher again itself. `status`
+  says whether it runs, and `disarm` stops it. A session resumed or reloaded
+  while armed is armed again. By default it names only your domain.
 
   On each poll it finds your delegates, as the cap check does, and the open
   PRs from your GitHub account that your notes name, as
   `fleet_status.py` does. A delegate you start is watched within 5 seconds
   and a PR you write in the notes within 90, with no re-arm. To leave a
   delegate or PR out on purpose, such as a noisy PR, use the list form
-  instead. Name each delegate and PR to watch with
-  `--agent <name> --pr <repo path>#<number>`, each repeated, and leave out
-  `--domain`. To change a list-form watcher's list, stop it, then arm it
+  instead. Name each delegate and PR to watch in the tool's `agents` and
+  `prs` lists, as `<name>` and `<repo path>#<number>`, and leave out
+  `domain`. To change a list-form watcher's list, stop it, then arm it
   again. A new watcher also stops any other on the same state file, but
   that one's exit then wakes you with `stopped`.
 
@@ -144,15 +147,19 @@ the tab and do not send again.
   It means a workflow that printed `main red` passed again on the default
   branch. Tell the user in your next reply.
 
-  Handle every line, then arm it again with the same command. A line that
+  Handle every line. The extension has already armed it again unless its
+  message says nothing is watching: then arm it again once the cause is
+  handled. A line that
   starts `rule ·` is a standing rule with its command: follow it.
   notes.md says what each rule about the notes asks. When one says these
   skills are behind their upstream, tell the user in your next reply, with
   the commands it gives, and leave the pull to them.
   Ignore `alive` and `stopped`. `no fleet` says hc is not on PATH, so no
-  delegate is watched, only pull requests and the notes. `owner gone`, `parent gone` and `blind` mean it
-  lost sight of your terminal, its shell, herdr-core, your notes or
-  GitHub: arm it again, and tell the user when `blind` repeats. `blind` for
+  delegate is watched, only pull requests and the notes. `owner gone`
+  means it lost sight of your terminal: arm it again. After `parent gone`
+  or `blind`, which mean it lost sight of your pi process, herdr-core, your
+  notes or GitHub, the extension arms it again after a minute; tell the
+  user when `blind` repeats. `blind` for
   GitHub means GitHub was reachable but a query kept failing: for 15 minutes
   for an auth, bad query or missing repo error, and for 60 minutes for an
   HTTP 5xx, rate limit or `gh` timeout error. The watcher waits out a
@@ -162,7 +169,7 @@ the tab and do not send again.
   means `--domain` found no notes file with an Open section: fix the domain
   or the notes file. Its state file, `<state_dir>/watch/<domain>.json`, holds the
   last snapshot, so anything that changed while it was not running fires on
-  re-arm. One started with `&` cannot wake you, so it refuses to start and
+  re-arm. One started from bash cannot wake you, so it refuses to start and
   messages your terminal. Wait with this watcher alone, with no `hc wait`
   per delegate, `sleep` loop or scheduled check-in.
 - The fleet: `hc ls` lists every live terminal with its status, name and
@@ -180,13 +187,7 @@ the tab and do not send again.
   without those headings gets no counts. A `settled` or `report` line that
   ends with `· <n> findings in its inbox` counts the open findings the
   delegate recorded in its own inbox. `fleet_status.py` lists them. A
-  `report` line that ends with what still runs, such as
-  `· 1 shell still running: npm run dev`, means its turn ended with a
-  background task still running, so `hc ls` shows it working and it never
-  settles. It does not count toward the configured working-delegate cap.
-  `delegate_end.py --now <name>` ends it, which stops the task with the
-  session; ask it to stop the task with `delegate_cap.py --send` instead
-  when the user needs the delegate kept. For a
+  For a
   blocked one, read its terminal: `hc read --lines 120 <name>`. The text
   shows whether it is a permission dialog or a question.
 - Account for every entry under the three headings of a settled delegate's
@@ -207,8 +208,8 @@ the tab and do not send again.
   draft the user is typing there, and refuses a blocked terminal.
 - Gone, missing from `hc ls` after a crash or a closed tab, and not one you
   closed yourself: start the same session again with
-  `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model <model>] [--effort <effort>]`,
-  taking each value from the handle in its item. Pass `--effort` when the handle
+  `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model <model>] [--thinking <level>]`,
+  taking each value from the handle in its item. Pass `--thinking` when the handle
   names one, and `--model` when it names one, so a session that stopped before
   its first turn still keeps its model. Then send "Continue from your
   brief." with `delegate_cap.py --to <name> --send`. After two failed
@@ -229,7 +230,7 @@ its prompt cache expires long before a day passes.
 `<scripts>/delegate_end.py --list-idle` lists yours, each with the command
 that ends it. Run it at Start and when the watcher prints its `rule ·` line
 about quiet delegates. Ending stops the session and removes its terminal and
-tab. The worktree, branch, item in Open, transcript and inbox items stay,
+tab. The worktree, branch, item in Open, pi session file and inbox items stay,
 and `fleet_status.py` lists the delegate as ended. The command refuses a
 delegate whose inbox holds questions, tasks or open findings, or whose
 `REPORT.md` lists entries under "Findings", and lists each. It also
@@ -245,9 +246,7 @@ delegates ended.
 and tab with the same name and label. The watcher prints that command beside
 an event for an ended delegate's PR. Then send the delegate what arrived
 with `delegate_cap.py --to <name> --send "<text>"`. Its terminal address
-is new: update the handle in its item. A Codex delegate resumes this way
-only when its terminal had the `codex.session` label. Otherwise the command
-refuses and says to run `codex resume` in its folder.
+is new: update the handle in its item.
 
 ## Status
 
@@ -266,7 +265,7 @@ with the space id from the `herdr.space` label that `hc get <terminal>`
 shows for a terminal in that space. It opens a tab named after the domain
 in title case, or the name `--name` gives, labels and pins the terminal,
 opens the inbox mod's panel beside it when the inbox is installed, starts
-the session and sends `/coordinator <domain>`. The same command restarts and
+pi with `/skill:coordinator <domain>` as its first message. The same command restarts and
 stops a coordinator; its `--help` says how.
 
 ## Reach another coordinator

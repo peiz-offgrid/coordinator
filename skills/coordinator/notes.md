@@ -33,8 +33,8 @@ document the notes link can live wherever the project keeps documents.
 The notes file holds only Boundary, References, Standing yes and Open, in
 that order. The second file holds only Later and Done. Notes in one piece,
 an older shape, keep Done at the end of the notes file. Keep coordinator
-state in these files, where the scripts read it. Claude
-Code's memory folder is out of the scripts' reach.
+state in these files, where the scripts read it. A memory extension's
+store is out of the scripts' reach.
 
 ## Open or Later
 
@@ -91,7 +91,7 @@ Adjacent: `~/src/design-system`. A change there needs the user's yes.
   debounce (03-14: "Drop it"); reasons in ADR 0012. Ask: keep the old endpoint
   for a release, or remove it now? I recommend keeping it, so older clients
   still work. PR #212.
-  search-query | t24 | "search [query]" | ~/src/worktrees/app/search-query | search-query | a1b2c3d4 | sonnet; started 03-14 10:02; brief ~/src/worktrees/app/search-query/.scratch/BRIEF.md
+  search-query | t24 | "search [query]" | ~/src/worktrees/app/search-query | search-query | a1b2c3d4 | anthropic/claude-sonnet-5-5 medium; started 03-14 10:02; brief ~/src/worktrees/app/search-query/.scratch/BRIEF.md
 - **Typo tolerance.** Queued behind #212, which changes the same file.
 - **Index rebuild, PR #198.** Waits on Sam's review. Then rerun the ranking check.
 ```

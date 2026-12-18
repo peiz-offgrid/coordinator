@@ -108,7 +108,7 @@ export function foldTree(subs, open) {
   return shown;
 }
 
-const GENERIC_NAMES = new Set(["zsh", "bash", "sh", "fish", "nu", "claude", "claude code", "claude-code", "codex", "omp"]);
+const GENERIC_NAMES = new Set(["zsh", "bash", "sh", "fish", "nu", "claude", "claude code", "claude-code", "codex", "omp", "pi"]);
 
 function isGenericTitle(raw, terminal) {
   const s = typeof raw === "string" ? raw.trim() : "";

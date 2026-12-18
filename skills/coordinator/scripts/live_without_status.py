@@ -14,6 +14,6 @@ def process_alive(address: str) -> bool:
 
 
 def note(address: str, program: str) -> str:
-    """program is the agent's command, such as fleet.CLAUDE or fleet.CODEX."""
+    """program is the agent's command, fleet.PI."""
     return (f"{AGENT_NAMES[program]} is running in terminal {address} but has not reported a status within "
-            f"{fleet.SECONDS_TO_WAIT_FOR_AGENT} seconds. Its startup hooks may still be running.")
+            f"{fleet.SECONDS_TO_WAIT_FOR_AGENT} seconds. Its extensions may still be loading.")

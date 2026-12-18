@@ -8,25 +8,25 @@ disable-model-invocation: true
 
 Help the user configure Coordinator for their computer and workflow, or change their settings later. All personal settings live outside the Coordinator repo in `~/.config/coordinator/` (or `COORDINATOR_CONFIG` when set) so repo updates never overwrite them.
 
-The helper CLI is `../coordinator/scripts/config_ctl.py` relative to this skill's folder (or `~/.claude/skills/coordinator/scripts/config_ctl.py` once linked). Never hand-edit `config.json` without validating through `config_ctl.py`: invalid keys or types stop Coordinator scripts.
+The helper CLI is `../coordinator/scripts/config_ctl.py` relative to this skill's folder (or `~/.pi/agent/skills/coordinator/scripts/config_ctl.py` once linked). Never hand-edit `config.json` without validating through `config_ctl.py`: invalid keys or types stop Coordinator scripts.
 
 ## 1. Detect what is installed
 
 Run:
 
 ```sh
-python3 ~/.claude/skills/coordinator/scripts/config_ctl.py --detect
+python3 ~/.pi/agent/skills/coordinator/scripts/config_ctl.py --detect
 ```
 
 Summarize in a few short lines:
 - Machine OS and Python version
-- Base tools (`claude`, `git`, `python3`)
+- Base tools (`pi`, `git`, `python3`)
 - Session runtime (`hc` and `Herdr.app` — required to start delegates. Without them a coordinator still prints its notes and status with `fleet_status.py --resume <domain>`, with no fleet listed, and `fleet-sweep`, `backlog_check.py` and `config_ctl.py` work)
-- Optional integration tools (`gh` login status for PR and issue watching, `tmux`, `inbox` plugin)
+- Optional integration tools (`gh` login status for PR and issue watching)
 - Whether `~/.config/coordinator/config.json` and `instructions.md` exist and pass validation
-- Whether the `compact` SessionStart hook and `watcher_check.py` scheduler are installed
+- Whether the coordinator-watch pi extension (`watch_extension_installed`) and the `watcher_check.py` scheduler are installed. Without the extension the coordinator cannot arm its fleet watcher: run `install.sh`
 
-If a required tool is missing (`claude`, `git`, `python3`, or `hc`/`Herdr.app` when they want delegates), show the user how to install it and wait for them to confirm before moving on.
+If a required tool is missing (`pi`, `git`, `python3`, or `hc`/`Herdr.app` when they want delegates), show the user how to install it and wait for them to confirm before moving on.
 
 ## 2. Ask what to customize
 
@@ -35,9 +35,9 @@ Skip anything already settled unless the user asked to change it. Ask concise qu
 1. **Herdr enhancements**: Ask whether to auto-split the `inbox` side pane (`herdr.split_inbox`) and pin coordinators in the sidebar (`herdr.pin_coordinator`), and offer the Coordinator Herdr layout from `SETUP.md` if not installed yet.
 2. **Folders and limits**: Default `notes_dir` (`~/.config/coordinator/backlogs`), `worktree_template` (`<parent>/worktrees/<repo>/<name>`), `max_working_delegates` (`3`), `max_global_working_delegates` (`4`), `max_asks` (`5`), and `idle_hours` (`24`).
 3. **Identity and asks check**: Ask for the first-person name or pronouns they want `user_names` to track when checking notes (`backlog_check.py`), and any recurring ask phrases (`open_ask_patterns`).
-4. **Delegate flags and integrations**: Common `delegate_claude_args` such as `["--autocompact", "300000"]`, `delegate_env`, `github` (`auto` / `on` / `off`), `inbox` (`auto` / `on` / `off`), or domain-specific overrides under `domains.<name>`.
+4. **Delegate flags and integrations**: Common `delegate_pi_args` such as `["--thinking", "medium"]`, `delegate_env`, `github` (`auto` / `on` / `off`), `inbox` (`auto` / `on` / `off`), or domain-specific overrides under `domains.<name>`.
 5. **Personal workflow rules (`instructions.md`)**: Ask if they want standing plain-English rules in `~/.config/coordinator/instructions.md` (for example branch prefixes, Graphite / Linear / Jira habits, or test rules). Coordinator loads this file on start and resume and passes its path to new delegates.
-6. **Optional automation**: Ask before adding the `compact` SessionStart hook in `~/.claude/settings.json` or the `watcher_check.py --send` scheduler from `SETUP.md`.
+6. **Optional automation**: Ask before adding the `watcher_check.py --send` scheduler from `SETUP.md`.
 
 ## 3. Preview, apply, and verify
 
@@ -49,10 +49,10 @@ For typed settings in `config.json`:
 4. Always run:
 
 ```sh
-python3 ~/.claude/skills/coordinator/scripts/config_ctl.py --check
+python3 ~/.pi/agent/skills/coordinator/scripts/config_ctl.py --check
 ```
 
-Report what changed, what stayed at default, and how to run `/coordinator <domain>`.
+Report what changed, what stayed at default, and how to run `/skill:coordinator <domain>`.
 
 ## Ongoing customization
 

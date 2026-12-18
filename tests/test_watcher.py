@@ -340,9 +340,9 @@ class TestWatcherCheckCLI(unittest.TestCase):
     def test_reports_unwatched_coordinator_with_delegate(self):
         terms = [
             {"address": "t1", "name": None, "cwd": "/tmp", "labels": {"fleet.role": "coordinator", "fleet.domain": "demo"},
-             "status": {"state": "done", "app": "claude-code"}, "foreground": {"pid": 1, "argv": ["claude"]}, "turn": 1},
+             "status": {"state": "done", "app": "pi"}, "foreground": {"pid": 1, "argv": ["pi"]}, "turn": 1},
             {"address": "t2", "name": "d1", "cwd": "/tmp", "labels": {"fleet.domain": "demo", "fleet.task": "work"},
-             "status": {"state": "done", "app": "claude-code"}, "foreground": {"pid": 2, "argv": ["claude"]}, "turn": 1},
+             "status": {"state": "done", "app": "pi"}, "foreground": {"pid": 2, "argv": ["pi"]}, "turn": 1},
         ]
         tf = self.sb.root / "terms.json"
         tf.write_text(json.dumps(terms))

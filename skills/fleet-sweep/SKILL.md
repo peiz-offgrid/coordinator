@@ -98,7 +98,7 @@ record in the coordinator's `<state_dir>/ended/`, from every domain, whose
 PR merged or closed, or whose worktree is gone with no open PR. It prints
 each one's name, domain, program and session id. `--list` prints them
 and removes nothing. `delegate_end.py --resume` can no longer find a
-removed delegate. `claude --resume <session id>` still opens its session.
+removed delegate. `pi --session <session id>`, run in its folder, still opens its session.
 
 **CLOSE**, when your notes hold its handle:
 
@@ -115,7 +115,7 @@ removed delegate. `claude --resume <session id>` still opens its session.
    writes an ended record, so the fleet watcher prints no `gone` line for
    it. A watcher armed with a list of delegates is stopped and armed again
    without this one.
-3. Its session stays resumable with `claude --resume <session id>`.
+3. Its session stays resumable with `pi --session <session id>` in its folder.
    `sweep.py prune-ended` removes its ended record once the worktree is
    gone.
 4. Remove everything its `REPORT.md` lists under "Made outside the

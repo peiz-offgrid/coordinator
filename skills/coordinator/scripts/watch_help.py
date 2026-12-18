@@ -31,8 +31,8 @@ Urgent events:
   gone <agent>                   no live terminal runs it any more
   unknown <agent>                its terminal has reported no status for 5 minutes
                                  with the Mac awake. A delegate that has not
-                                 worked yet while its agent runs, as during its
-                                 SessionStart hooks, is starting, and prints
+                                 worked yet while its agent runs, as while its
+                                 extensions load, is starting, and prints
                                  this after 15 minutes instead.
   settled <agent> idle|done      finished a turn. A compaction while idle is
                                  not a turn and prints nothing.
@@ -140,8 +140,8 @@ The watcher then watches only pull requests, issues, due dates and the
 notes. With neither --domain nor --pr it has nothing to watch and exits
 with status 2.
 
-`alive` is printed every 10 minutes while nothing fires, so Claude Code
-sees output and sends no quiet-task check-in. It needs nothing.
+`alive` is printed every 10 minutes while nothing fires. The
+coordinator-watch extension drops it. It needs nothing.
 
 The state file keeps the last snapshot, held events, the last exit time and
 when the Later review line last printed, so a change made while the watch was not running fires once it is armed
@@ -155,10 +155,8 @@ A delegate or PR named one way by --agent or --pr and another by --domain
 snapshot, so switching between the forms neither loses nor repeats events.
 
 A watcher holds a lock on <state>.lock while it runs. Starting one stops
-the watcher holding that lock. Under Claude Code, a watcher started with a
-trailing & cannot wake the session when it exits, so it refuses to start
-and messages the owner instead.
-
-While it runs, it labels its terminal fleet.waiting.<task ID>, as
-waiting_label.py says.
+the watcher holding that lock. The coordinator-watch pi extension starts
+it and turns each exit's lines into a message that wakes the session. One
+started from a pi bash tool call instead cannot wake the session when it
+exits, so it refuses to start and messages the owner instead.
 """

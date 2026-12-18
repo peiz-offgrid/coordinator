@@ -84,13 +84,13 @@ class TestStartingDelegate(unittest.TestCase):
         return lines
 
     def test_a_delegate_whose_agent_runs_before_its_first_turn_is_starting(self):
-        self.assertEqual(self.unknown_lines(["claude", "--model", "sonnet"]), [])
+        self.assertEqual(self.unknown_lines(["pi", ""]), [])
 
     def test_a_start_that_never_reports_a_status_is_unknown_after_fifteen_minutes(self):
-        self.assertEqual(self.unknown_lines(["claude"], times=(1000.0, 1800.0, 1950.0, 2000.0)), ["unknown d1"])
+        self.assertEqual(self.unknown_lines(["pi"], times=(1000.0, 1800.0, 1950.0, 2000.0)), ["unknown d1"])
 
     def test_no_status_is_unknown_once_the_agent_has_worked_or_left_the_foreground(self):
-        self.assertEqual(self.unknown_lines(["claude"], turn=3), ["unknown d1"])
+        self.assertEqual(self.unknown_lines(["pi"], turn=3), ["unknown d1"])
         self.assertEqual(self.unknown_lines(["/bin/zsh"]), ["unknown d1"])
 
 

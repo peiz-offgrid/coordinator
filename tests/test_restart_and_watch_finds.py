@@ -1,13 +1,19 @@
 """Tests for coordinator_restart screen reading, watch_issues viewer login, and foreign --pr watch pruning."""
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.helpers import add_script_paths
+from tests.screens import PI_TRUST_SCREEN, pi_screen
 
 add_script_paths()
 import coordinator_restart  # noqa: E402
+import pi_sessions  # noqa: E402
 import restart_screen  # noqa: E402
 import watch_cache  # noqa: E402
 import watch_domain  # noqa: E402
@@ -15,153 +21,66 @@ import watch_issues  # noqa: E402
 import watch_prs  # noqa: E402
 
 
-FOOTER = """\
-Asks 1                                                           [ Open inbox ] [-]
-  new task? /clear to save 164.8k to… · ✔ Update installed · /restart to apply
-───────────────────────────────────────────────────────────────────── Demo App ─
-❯
-────────────────────────────────────────────────────────────────────────────────
-  ~/Code/demo-app main ±7 · 164k/1M · 12/1 7:46pm · cg"""
+def session_line(**entry) -> str:
+    return json.dumps(entry) + "\n"
+
+
+def assistant(text: str, stop: str = "stop", at: str = "2026-12-01T10:00:00.000Z") -> str:
+    return session_line(type="message", id="a", timestamp=at,
+                        message={"role": "assistant", "content": [{"type": "text", "text": text}], "stopReason": stop})
 
 
 class TestRepliedReadyAndPromptBox(unittest.TestCase):
-    def check_screen(self, screen: str) -> bool:
-        with mock.patch.object(coordinator_restart, "run", return_value=screen):
-            return coordinator_restart.replied_ready("t17")
+    def check_reply(self, reply: str) -> bool:
+        with mock.patch.object(coordinator_restart.fleet, "last_reply", return_value=reply):
+            return coordinator_restart.replied_ready({"address": "t17", "session": "s1"})
 
-    def test_accepts_single_line_multi_paragraph_soft_wrapped_curly_quotes_and_natural_prose(self):
-        self.assertTrue(self.check_screen(f"❯ ask\n⏺ ready for restart\n{FOOTER}"))
-        self.assertTrue(self.check_screen(f"❯ ask\n⏺ ‘ready for restart’\n{FOOTER}"))
-        self.assertTrue(self.check_screen(f"❯ ask\n⏺ Notes committed with no open asks, and I'm ready for restart.\n{FOOTER}"))
-        demo_app_reply = (
-            "❯ <hc from=\"t1\">When that is done, reply with the single line \"ready for restart\".</hc>\n"
-            "⏺ Closed the answered inbox item, committed 91ae093, and stopped the watcher.\n\n"
-            "  Nothing else is running.\n\n"
-            "  ready for restart\n"
-            "✻ Cooked for 44s · done 9:14 PM\n"
-            f"{FOOTER}"
-        )
-        self.assertTrue(self.check_screen(demo_app_reply))
-        wrapped_after_markdown_rule = (
-            "❯ ask\n"
-            "⏺ Notes committed.\n"
-            "  ────────────────────────────────────────\n"
-            "  Stopped the watcher; ready for\n"
-            "  restart.\n"
-            f"{FOOTER}"
-        )
-        self.assertTrue(self.check_screen(wrapped_after_markdown_rule))
+    def test_accepts_single_line_multi_paragraph_curly_quotes_and_natural_prose(self):
+        for reply in ("ready for restart", "‘ready for restart’",
+                      "Notes committed with no open asks, and I'm ready for restart.",
+                      "Closed the answered inbox item, committed 91ae093, and disarmed the watcher.\n\n"
+                      "Nothing else is running.\n\nready for restart",
+                      "Notes committed.\n\nDisarmed the watcher; ready for\nrestart."):
+            self.assertTrue(self.check_reply(reply), reply)
 
-    def test_ignores_post_turn_notices_stop_hooks_update_banners_and_slash_typeahead(self):
-        screen = (
-            "⏺ Earlier note:\n"
-            "────────────────────────────────────────\n"
-            "❯ ask\n"
-            "⏺ Notes saved.\n\n  ready for restart\n"
-            "⏺ Ran 1 stop hook\n"
-            "⏺ Background agents stopped\n"
-            "※ recap: Notes are saved and the coordinator is waiting for restart.\n"
-            "  ⎿  Referenced file ~/notes/demo-app.md\n"
-            "⏺ Task \"python3 fleet_watch.py\" still running in background\n"
-            "  ⎿  Skills restored (coordinator)\n"
-            "⏺ inbox: its classic.SessionStart hook was skipped.\n"
-            "  runs first and sent the event on past it.\n"
-            "⏺ Compacted using a summary written while you were away · turn off in settings.json\n"
-            "⏺ Remote Control disconnected\n"
-            "                                        ✘ Auto-update failed · Run claude doctor\n"
-            "───────────────────────────────────────────────────────────────────── Demo App ─\n"
-            "❯ /clear\n"
-            "────────────────────────────────────────────────────────────────────────────────\n"
-            "❯ /clear                        Clear conversation history\n"
-        )
-        self.assertTrue(self.check_screen(screen))
-
-    def test_accepts_ready_on_background_wake_turn_after_previous_turn_ended(self):
-        screen = (
-            "❯ ask\n"
-            "⏺ Stopping the watcher first.\n"
-            "✻ Cooked for 5s · done 9:10 PM\n"
-            "⏺ Background command \"python3 fleet_watch.py\" completed (exit code 0)\n"
-            "  Read 1 file, ran 1 shell command\n"
-            "⏺ ready for restart\n"
-            "✻ Cogitated for 4s · done 9:10 PM\n"
-            f"{FOOTER}"
-        )
-        self.assertTrue(self.check_screen(screen))
-
-    def test_rejects_stale_turns_indented_markers_markdown_rules_negations_and_meta_mentions(self):
-        stale_after_user = f"❯ ask\n⏺ ready for restart\n❯ one more thing\n⏺ Checked status.\n{FOOTER}"
-        self.assertFalse(self.check_screen(stale_after_user))
-
-        stale_after_agent_wake = (
-            "❯ ask\n"
-            "⏺ ready for restart\n"
-            "✻ Cooked for 4s · done 9:10 PM\n"
-            "⏺ Agent \"audit\" finished\n"
-            "  Ran 1 shell command\n"
-            f"{FOOTER}"
-        )
-        self.assertFalse(self.check_screen(stale_after_agent_wake))
-
-        blocker_after_markdown_rule = (
-            "❯ ask\n"
-            "⏺ Checklist: ready for restart\n"
-            "  ────────────────────────────────────────\n"
-            "  Uncommitted changes remain; hold off.\n"
-            f"{FOOTER}"
-        )
-        self.assertFalse(self.check_screen(blocker_after_markdown_rule))
-
-        quoted_indented_reply = (
-            "❯ ask\n"
-            "⏺ I am not ready yet; when done my reply will be:\n\n"
-            "    ⏺ ready for restart\n"
-            f"{FOOTER}"
-        )
-        self.assertFalse(self.check_screen(quoted_indented_reply))
-
-        tool_stdout_with_marker = (
-            "❯ ask\n"
-            "⏺ Bash(hc read t17)\n"
-            "  ⎿  ❯ ask\n"
-            "     ⏺ ready for restart\n"
-            f"{FOOTER}"
-        )
-        self.assertFalse(self.check_screen(tool_stdout_with_marker))
-
-        for sentence in (
-            "⏺ Not ready for restart.",
-            "⏺ Uncommitted notes remain, so I am not yet ready for restart.",
-            "⏺ The coordinator isn’t ready for restart.",
-            "⏺ Waiting on delegate d1 before I'm ready for restart.",
-            "⏺ Answer the inbox question first, then I'll be ready for restart.",
-            "⏺ Almost ready for restart.",
-            "⏺ Once done I will reply: \"ready for restart\".",
-            "⏺ Reply with \"ready for restart\".",
-            "⏺ Print the line 'ready for restart'.",
+    def test_rejects_negations_and_meta_mentions(self):
+        for reply in (
+            "", "Checked status.",
+            "Not ready for restart.",
+            "Uncommitted notes remain, so I am not yet ready for restart.",
+            "The coordinator isn’t ready for restart.",
+            "Waiting on delegate d1 before I'm ready for restart.",
+            "Answer the inbox question first, then I'll be ready for restart.",
+            "Almost ready for restart.",
+            "Once done I will reply: \"ready for restart\".",
+            "Reply with \"ready for restart\".",
+            "Print the line 'ready for restart'.",
         ):
-            self.assertFalse(self.check_screen(f"❯ ask\n{sentence}\n{FOOTER}"), sentence)
+            self.assertFalse(self.check_reply(reply), reply)
 
-    def test_prompt_box_reads_slash_typeahead_multiline_drafts_and_missing_box(self):
-        typeahead_screen = (
-            "⏺ ready for restart\n"
-            "────────────────────────────────────────\n"
-            "❯ /exit\n"
-            "────────────────────────────────────────\n"
-            "❯ /exit                        Exit the CLI\n"
-        )
-        self.assertEqual(restart_screen.prompt_box_content(typeahead_screen), "/exit")
+    def test_the_reply_comes_from_the_last_assistant_message_in_the_pi_session_file(self):
+        with tempfile.TemporaryDirectory() as agent_dir:
+            folder = Path(agent_dir) / "sessions" / "--work--"
+            folder.mkdir(parents=True)
+            (folder / "2026-12-01T09-00-00-000Z_s1.jsonl").write_text(
+                session_line(type="session", version=3, id="s1", timestamp="2026-12-01T09:00:00.000Z", cwd="/work")
+                + assistant("Disarmed the watcher.\n\nready for restart", at="2026-12-01T10:00:00.000Z")
+                + assistant("", stop="error", at="2026-12-01T10:05:00.000Z")
+                + session_line(type="compaction", id="c", timestamp="2026-12-01T10:06:00.000Z", summary="s",
+                               firstKeptEntryId="a"))
+            with mock.patch.dict(os.environ, {"PI_CODING_AGENT_DIR": agent_dir}):
+                self.assertTrue(coordinator_restart.replied_ready({"address": "t17", "session": "s1"}))
+                self.assertEqual(pi_sessions.transcript_marks("s1"),
+                                 ("2026-12-01T10:00:00.000Z", "2026-12-01T10:06:00.000Z"))
+                self.assertEqual(pi_sessions.last_response("s1").isoformat(), "2026-12-01T10:00:00+00:00")
+                self.assertIsNone(pi_sessions.session_file("other"))
 
-        multiline_draft = (
-            "⏺ ready for restart\n"
-            "────────────────────────────────────────\n"
-            "❯ /exit\n"
-            "  second line of unsent draft\n"
-            "────────────────────────────────────────\n"
-        )
-        self.assertEqual(restart_screen.prompt_box_content(multiline_draft), "/exit\nsecond line of unsent draft")
-
-        dialog_screen = "❯ earlier prompt\n⏺ ready for restart\nAllow Bash? ❯ Yes  No\n"
+    def test_prompt_box_reads_drafts_multiline_drafts_and_missing_box(self):
+        self.assertEqual(restart_screen.prompt_box_content(pi_screen()), "")
+        self.assertEqual(restart_screen.prompt_box_content(pi_screen("/quit")), "/quit")
+        self.assertEqual(restart_screen.prompt_box_content(pi_screen("/quit\nsecond line of unsent draft")),
+                         "/quit\nsecond line of unsent draft")
+        dialog_screen = " ready for restart\n Allow? → Yes  No\n"
         self.assertIsNone(restart_screen.prompt_box_content(dialog_screen))
         with mock.patch.object(coordinator_restart, "run", return_value=dialog_screen) as fake_run:
             with self.assertRaises(coordinator_restart.Refused):
@@ -170,9 +89,6 @@ class TestRepliedReadyAndPromptBox(unittest.TestCase):
 
 
 class TestTrustScreenAfterStart(unittest.TestCase):
-    TRUST_SCREEN = (" Accessing workspace:\n\n /Users/someone\n\n Quick safety check: Is this a project you created or "
-                    "one you trust?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit\n")
-
     def start_waiting_on(self, screen: str):
         with mock.patch.object(coordinator_restart, "agent_in", return_value=None), \
                 mock.patch.object(coordinator_restart.subprocess, "run", return_value=mock.Mock(stdout=screen)) as fake_run, \
@@ -183,20 +99,19 @@ class TestTrustScreenAfterStart(unittest.TestCase):
         return raised.exception, fake_run
 
     def test_the_trust_screen_is_reported_with_its_tab_and_never_answered(self):
-        error, fake_run = self.start_waiting_on(self.TRUST_SCREEN)
-        self.assertIn("terminal t26 (tab Web App) waits on Claude Code's trust-folder screen", str(error))
+        error, fake_run = self.start_waiting_on(PI_TRUST_SCREEN)
+        self.assertIn("terminal t26 (tab Web App) waits on pi's \"Trust project folder?\" screen", str(error))
         self.assertIn("Nothing was typed", str(error))
         self.assertEqual([call.args[0][:2] for call in fake_run.call_args_list], [["hc", "read"]])
 
     def test_the_trust_heading_alone_is_recognized_with_either_capital(self):
-        for heading in ("Quick safety check: Is this a project you created or one you trust?",
-                        "Quick safety check: is this a project you created or one you trust?"):
+        for heading in ("Trust project folder?", "trust Project Folder?"):
             self.assertTrue(restart_screen.shows_trust_screen(f"\n {heading}\n"))
-        self.assertFalse(restart_screen.shows_trust_screen("❯ ask\n⏺ Trust me, I created this project.\n"))
+        self.assertFalse(restart_screen.shows_trust_screen(" Trust me, I created this project.\n"))
 
     def test_a_screen_without_the_trust_prompt_still_times_out_with_the_read_hint(self):
         error, _ = self.start_waiting_on("starting up\n")
-        self.assertIn("no Claude Code session showed in terminal t26", str(error))
+        self.assertIn("no pi session showed in terminal t26", str(error))
 
 
 class TestWatchIssuesViewerInQuery(unittest.TestCase):

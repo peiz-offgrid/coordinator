@@ -27,9 +27,9 @@ class TestStartWithoutStatus(unittest.TestCase):
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/spawned" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","status":null}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","status":null}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}}]}}'
     fi
     ;;
   get)

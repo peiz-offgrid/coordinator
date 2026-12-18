@@ -67,20 +67,24 @@ class TestMetaCoordinator(unittest.TestCase):
     def test_coordinator_restart_start_and_restart_preserve_fleet_parent_and_omit_pin(self):
         cwd = self.sb.root / "repo"
         cwd.mkdir()
-        sess_dir = self.sb.root / ".claude" / "sessions"
+        sess_dir = self.sb.root / ".pi" / "agent" / "sessions" / "--repo--"
         sess_dir.mkdir(parents=True)
-        (sess_dir / "5001.json").write_text(json.dumps({"sessionId": "sess-child-1"}))
-        (sess_dir / "5002.json").write_text(json.dumps({"sessionId": "sess-child-2"}))
+        (sess_dir / "2026-12-01T09-00-00-000Z_sess-child-1.jsonl").write_text(json.dumps({
+            "type": "message", "id": "a", "timestamp": "2026-12-01T10:00:00.000Z",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "ready for restart"}],
+                        "stopReason": "stop"}}) + "\n")
 
         started_term = make_terminal("t9", None, "alpha", "idle", role="coordinator")
         started_term["cwd"] = str(cwd)
-        started_term["foreground"] = {"pid": 5001, "argv": ["claude"]}
+        started_term["foreground"] = {"pid": 5001, "argv": ["pi"]}
+        started_term["labels"]["pi.session"] = "sess-child-1"
         started_term["labels"].update({"fleet.parent": "t0", "herdr.tab": "tb9"})
 
         ended_term = dict(started_term, state="ended", foreground={"pid": 5001, "argv": ["zsh"]})
         restarted_term = make_terminal("t10", None, "alpha", "idle", role="coordinator")
         restarted_term["cwd"] = str(cwd)
-        restarted_term["foreground"] = {"pid": 5002, "argv": ["claude"]}
+        restarted_term["foreground"] = {"pid": 5002, "argv": ["pi"]}
+        restarted_term["labels"]["pi.session"] = "sess-child-2"
         restarted_term["labels"].update({"fleet.parent": "t0", "herdr.tab": "tb9"})
 
         run_log = self.sb.root / "hc_run.log"
@@ -89,11 +93,11 @@ class TestMetaCoordinator(unittest.TestCase):
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/restarted" ]; then
-      echo '{{"terminals":[{{"address":"t10","agent":"claude-code","status":{{"state":"idle"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t10","agent":"pi","status":{{"state":"idle"}}}}]}}'
     elif [ -f "{self.sb.root}/exited" ]; then
       echo '{{"terminals":[]}}'
     elif [ -f "{self.sb.root}/started" ]; then
-      echo '{{"terminals":[{{"address":"t9","agent":"claude-code","status":{{"state":"idle"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t9","agent":"pi","status":{{"state":"idle"}}}}]}}'
     else
       echo '{{"terminals":[]}}'
     fi ;;
@@ -107,9 +111,9 @@ case "$1" in
     fi ;;
   read)
     if [ -f "{self.sb.root}/typed" ]; then
-      printf '────────────────────────────────\n❯ /exit\n────────────────────────────────\n'
+      printf ' ready for restart\n────────────────────────────────\n/quit\n────────────────────────────────\ncontext 1%%\n'
     else
-      printf '❯ ask\n⏺ ready for restart\n────────────────────────────────\n❯\n────────────────────────────────\n'
+      printf ' ready for restart\n────────────────────────────────\n\n────────────────────────────────\ncontext 1%%\n'
     fi ;;
   keys)
     case " $* " in

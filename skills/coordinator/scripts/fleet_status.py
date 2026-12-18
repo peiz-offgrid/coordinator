@@ -51,10 +51,10 @@ answer holds no such event, the row says when the pull request opened.
 --after-compaction prints, from this machine only and in under a second: whether the
 domain's fleet watcher runs, each question and task waiting on the user, and
 each live delegate with how long it has had its status. It reads no GitHub
-data. A SessionStart hook with the matcher "compact" runs it for a
-coordinator, and a terminal that is not a coordinator prints nothing. It
-stays under 10,000 characters, the most Claude Code passes a hook's output
-to the session whole. It exits 0 even when a check fails, so it never breaks
+data. The coordinator-watch pi extension runs it after each compaction of a
+coordinator's session and hands its output to the session, and a terminal
+that is not a coordinator prints nothing. It stays under 10,000 characters,
+so the session gets it whole. It exits 0 even when a check fails, so it never breaks
 a session start. Run --resume afterwards for the notes and pull requests.
 
 Without hc on PATH it reads no fleet, lists no live delegate, and says so

@@ -109,7 +109,7 @@ class TestAssignmentsAndRuntime(unittest.TestCase):
         unlabelled["labels"]["inbox.session"] = "sess-watch-1"
         self.sb.write_stub("hc", f"""
 case "$1" in
-  ls) echo '{{"terminals":[{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}' ;;
+  ls) echo '{{"terminals":[{{"address":"t2","agent":"pi","status":{{"state":"done"}}}}]}}' ;;
   get) echo '{json.dumps(unlabelled)}' ;;
 esac
 """)
@@ -129,25 +129,26 @@ esac
         brief.write_text("# Brief\n\n## Report\n\n- `## Questions for the user`\n- `## Issues filed`\n- `## Findings`\n")
         coord = make_terminal("t1", None, "demo", "done", role="coordinator")
         spawned = make_terminal("t2", "d1", "demo", "working")
-        spawned["foreground"] = {"pid": 2000, "argv": ["claude"]}
+        spawned["foreground"] = {"pid": 2000, "argv": ["pi"]}
         # Clear labels on t2 after spawn so delegate_end must rely on the durable assignment record!
         unlabelled_done = {
             "address": "t2", "name": "d1", "cwd": str(work), "labels": {"herdr.space": "sp1"},
-            "status": {"state": "done", "app": "claude-code"}, "foreground": {"pid": 2000, "argv": ["claude"]}, "turn": 1,
+            "status": {"state": "done", "app": "pi"}, "foreground": {"pid": 2000, "argv": ["pi"]}, "turn": 1,
         }
         resumed = make_terminal("t3", "d1", "demo", "working")
 
-        hc_script = f"""
+        def hc_script():
+            return f"""
 case "$1" in
   ls)
     if [ -f "{self.sb.root}/ended" ] && [ ! -f "{self.sb.root}/resumed" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}}]}}'
     elif [ -f "{self.sb.root}/resumed" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t3","agent":"claude-code","status":{{"state":"working"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t3","agent":"pi","status":{{"state":"working"}}}}]}}'
     elif [ -f "{self.sb.root}/up" ]; then
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}},{{"address":"t2","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}},{{"address":"t2","agent":"pi","status":{{"state":"done"}}}}]}}'
     else
-      echo '{{"terminals":[{{"address":"t1","agent":"claude-code","status":{{"state":"done"}}}}]}}'
+      echo '{{"terminals":[{{"address":"t1","agent":"pi","status":{{"state":"done"}}}}]}}'
     fi
     ;;
   get)
@@ -173,12 +174,12 @@ case "$1" in
     touch "{self.sb.root}/ended"; echo '{{}}' ;;
 esac
 """
-        self.sb.write_stub("hc", hc_script)
+        self.sb.write_stub("hc", hc_script())
         self.sb.write_stub("herdr-app", "echo '{}'\n")
 
         start = self.sb.run_script(
             COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "task one", "--cwd", str(work),
-            "--brief", str(brief), "--model", "sonnet", "--effort", "high",
+            "--brief", str(brief), "--model", "sonnet", "--thinking", "high",
             env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)},
         )
         self.assertEqual(start.returncode, 0, start.stdout + start.stderr)
@@ -189,19 +190,18 @@ esac
         self.assertEqual(records[0]["effort"], "high")
         self.assertEqual(records[0]["brief"], str(brief.resolve()))
 
+        # The coordinator-watch extension keeps pi.session on the terminal even when the fleet labels are gone.
+        unlabelled_done["labels"]["pi.session"] = sess_id
+        self.sb.write_stub("hc", hc_script())
         # Simulate rm failure while session still runs: assignment stays, ended record rolled back
         (self.sb.root / "done_mode").write_text("1")
         (self.sb.root / "fail_rm").write_text("1")
-        # Map pid 2000 (t2 only) so session_of finds sess_id
-        sess_dir = self.sb.root / ".claude" / "sessions"
-        sess_dir.mkdir(parents=True)
-        (sess_dir / "2000.json").write_text(json.dumps({"sessionId": sess_id}))
 
         failed_end = self.sb.run_script(
             COORD_SCRIPTS / "delegate_end.py", "d1", "--now",
             env_extra={"HC_TERMINAL_ID": "t1", "HOME": str(self.sb.root)},
         )
-        self.assertEqual(failed_end.returncode, 2)
+        self.assertEqual(failed_end.returncode, 2, failed_end.stdout + failed_end.stderr)
         self.assertEqual(len(assignments.load_assignments("demo", state_dir=self.sb.state_dir)), 1)
         self.assertFalse((self.sb.state_dir / "ended" / f"{sess_id}.json").exists())
 

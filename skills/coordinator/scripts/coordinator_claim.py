@@ -19,6 +19,7 @@ GENERIC_TAB_NAMES = frozenset({
     "claude-code",
     "codex",
     "omp",
+    "pi",
 })
 
 

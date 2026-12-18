@@ -31,8 +31,8 @@ def make_terminal(addr: str, name: str | None, domain: str, status: str, role: s
         "name": name,
         "cwd": "/tmp",
         "labels": labels,
-        "status": {"state": status, "app": "claude-code"},
-        "foreground": {"pid": 1000, "argv": ["claude"]},
+        "status": {"state": status, "app": "pi"},
+        "foreground": {"pid": 1000, "argv": ["pi"]},
         "turn": 1,
     }
 
@@ -105,7 +105,9 @@ class Sandbox:
         env = dict(os.environ)
         env["PATH"] = f"{self.bin_dir}:{env.get('PATH', '')}"
         env["COORDINATOR_CONFIG"] = str(self.config_path)
-        env.pop("CLAUDECODE", None)
+        for inherited in ("CLAUDECODE", "PI_CODING_AGENT", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR",
+                          "COORDINATOR_WATCH_EXTENSION", "COORDINATOR_OWNER_SESSION"):
+            env.pop(inherited, None)
         if extra:
             env.update(extra)
         return env

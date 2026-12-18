@@ -338,7 +338,7 @@ def remove(args):
     if unknown_cwd:
         return refuse(f"live agent working directory unknown ({', '.join(unknown_cwd)}), so removing this worktree is not safe")
     if any(inside(s["cwd"], path) for s in sessions):
-        return refuse("a Claude Code session still runs here; end its terminal first")
+        return refuse("an agent session still runs here; end its terminal first")
     pids = processes_inside(procs, path)
     if pids:
         return refuse("processes still run here: " + "; ".join(pids))

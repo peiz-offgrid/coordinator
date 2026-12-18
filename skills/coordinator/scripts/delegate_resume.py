@@ -27,11 +27,9 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
     path = fleet.ended_record_path(record["session"])
     if record["domain"] != domain:
         raise Refused(f"{name} is {record['domain']}'s delegate; only its own coordinator resumes it")
-    runs_codex = record.get("program") == fleet.CODEX
-    if runs_codex and not record.get("codex_session"):
-        how = ("`codex resume` and pick its session from the list" if record.get("session_made_by_fleet")
-               else f"`codex resume {record['session']}`")
-        raise Refused(f"{name} ran Codex, which delegate_end.py does not resume. Run {how} in {record['cwd']}")
+    if (record.get("program") or fleet.PI) != fleet.PI:
+        raise Refused(f"{name} ran {record['program']}, which these scripts no longer start. Resume it by hand in "
+                      f"{record['cwd']}: its session is {record['session']}")
     effective = config.effective_config(domain)
     live = next((a for a in herd.agents if fleet.session_of(a) == record["session"]), None)
     if live is not None:
@@ -53,7 +51,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
                     "session": record["session"],
                     "cwd": record["cwd"],
                     "runtime": "herdr",
-                    "program": record.get("program") or fleet.CLAUDE,
+                    "program": fleet.PI,
                     "task": record.get("task") or name,
                     "brief": record.get("brief"),
                     "model": record.get("model"),
@@ -89,19 +87,11 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
     tab_label = record.get("tab_label") or f"{domain} [{task}]"
     saved_model = record.get("model")
     saved_effort = record.get("effort")
-    labels = {"fleet.domain": domain, "fleet.task": task, "fleet.parent": coordinator["address"]}
-    if runs_codex:
-        labels["fleet.agent"] = fleet.CODEX
-        model_flags = ["-m", saved_model] if saved_model else []
-        program = [fleet.CODEX, "--no-daemon", "resume", record["codex_session"], *model_flags]
-        labels["fleet.session"] = record["session"]
-        labels["codex.session"] = record["codex_session"]
-    else:
-        model_flags = ["--model", saved_model] if saved_model and not record.get("quiet_since") else []
-        effort_flags = ["--effort", saved_effort] if saved_effort else []
-        delegate_flags = [str(arg) for arg in effective["delegate_claude_args"]]
-        program = [fleet.CLAUDE, "--resume", record["session"], *model_flags, *effort_flags,
-                   *delegate_flags, "--name", tab_label]
+    labels = {"fleet.domain": domain, "fleet.task": task, "fleet.parent": coordinator["address"],
+              "fleet.agent": fleet.PI, "fleet.session": record["session"]}
+    # pi restores a session's own model; a saved one is passed only to a session that never responded.
+    program = fleet.pi_command(record["session"], tab_label, effective["delegate_pi_args"],
+                               model=saved_model if not record.get("quiet_since") else None, thinking=saved_effort)
     if saved_model:
         labels["fleet.model"] = saved_model
     if saved_effort:
@@ -124,7 +114,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
             "session": record["session"],
             "cwd": record["cwd"],
             "runtime": "herdr",
-            "program": record.get("program") or fleet.CLAUDE,
+            "program": fleet.PI,
             "task": task,
             "brief": record.get("brief"),
             "model": saved_model,
@@ -139,7 +129,7 @@ def resume(herd: fleet.Fleet, domain: str, name: str) -> int:
         ) from error
     path.unlink()
     if not started["running"]:
-        print(live_without_status.note(address, fleet.CODEX if runs_codex else fleet.CLAUDE))
+        print(live_without_status.note(address, fleet.PI))
     print(f"resumed {name} as terminal {address}, tab \"{tab_label}\". Send it the work with:\n"
           f"  {fleet.SCRIPTS}/delegate_cap.py --to {name} --send \"<what arrived>\"")
     return 0

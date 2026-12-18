@@ -1,6 +1,7 @@
 """
-What a Claude Code session still runs after its turn ended, as herdr-core
-shows it.
+What a session still runs after its turn ended, as herdr-core shows it.
+Claude Code reported these as a "N shells still running" status message; pi
+reports none, so for pi delegates still_running is "".
 """
 import re
 

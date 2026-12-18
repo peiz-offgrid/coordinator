@@ -10,8 +10,8 @@ Start, restart and stop coordinators in the Herdr app.
   coordinator_restart.py start <domain> --cwd <path> [--space <space id>] [--name <tab name>] [--parent <address>]
                                                    start one in a new tab (pass --in <address> for a shell terminal)
 
-Run it when the user asks. A restart gives the coordinator a new Claude Code
-process, so it loads the installed Claude Code and the current skill text.
+Run it when the user asks. A restart gives the coordinator a new pi
+process, so it loads the installed pi, its extensions and the current skill text.
 The new session starts in the same terminal, so its address, its tab and
 its delegates' link to it stay. When that terminal ended with its session,
 the new one starts in a new terminal in the same tab. Its conversation and
@@ -29,7 +29,7 @@ the panel it had, or gets a new one when the pane was closed.
 
 `restart` and `stop` refuse a coordinator that is working, one that has not
 replied "ready for restart", one with uncommitted notes changes, and
-one whose prompt box holds a draft. They type "/exit" and stop if the
+one whose prompt box holds a draft. They type "/quit" and stop if the
 session stays 40s later. Never resume a coordinator by name or re-run a last
 command. Exit: 0 done, 1 refused, 2 could not run.
 """
@@ -43,6 +43,7 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,9 +55,9 @@ import fleet  # noqa: E402
 from fleet import CheckError, run  # noqa: E402
 from inbox_panel import open_inbox_panel  # noqa: E402
 from regroup import regroup_delegates  # noqa: E402
-from restart_screen import READY, ends_with_ready, last_reply_text, prompt_box_content, shows_trust_screen, trust_screen_message  # noqa: E402
+from restart_screen import READY, ends_with_ready, prompt_box_content, shows_trust_screen, trust_screen_message  # noqa: E402
 
-EXIT_COMMAND = "/exit"
+EXIT_COMMAND = "/quit"
 SHELLS = {"zsh", "bash", "fish", "sh"}
 SECONDS_TO_WAIT_FOR_EXIT = 40
 SECONDS_TO_WAIT_FOR_START = 120
@@ -67,8 +68,15 @@ class Refused(Exception):
     pass
 
 
-def replied_ready(address: str) -> bool:
-    return ends_with_ready(last_reply_text(run(["hc", "read", "--lines", "400", address])))
+def replied_ready(agent: dict) -> bool:
+    """The session's last reply, read from its pi session file, ends with the handoff phrase."""
+    return ends_with_ready(fleet.last_reply(fleet.session_of(agent)))
+
+
+def coordinator_program(domain: str, label: str) -> tuple[list[str], str]:
+    """The command that starts a pi coordinator session for the domain, and the session id it starts with."""
+    session = str(uuid.uuid4())
+    return [fleet.PI, "--name", label, "--session-id", session, f"/skill:coordinator {domain}"], session
 
 
 def agent_in(address: str) -> dict | None:
@@ -86,23 +94,13 @@ def check_can_exit(herd: fleet.Fleet, domain: str, agent: dict, replacing: bool)
         raise Refused(f"the session in terminal {address} is working")
     if agent["status"] == "blocked":
         raise Refused(f"the session in terminal {address} is stopped on a dialog or a question, which is the user's to answer")
-    if not replacing and not replied_ready(address):
+    if not replacing and not replied_ready(agent):
         raise Refused(f"the {domain} coordinator has not replied \"{READY}\"; run `ask {domain}` and wait for it")
     files = herd.files(domain)
     is_tracked = fleet.git(str(files.notes.parent), "rev-parse", "--git-dir") is not None
     for path in (files.notes, files.later):
         if is_tracked and path.exists() and fleet.git(str(path.parent), "status", "--porcelain", "--", str(path)):
             raise Refused(f"{path} has uncommitted changes, so the handoff is not saved")
-
-
-def background_copies_since(started_ms: float) -> list[str]:
-    """Sessions Claude Code moved to the background after that moment."""
-    try:
-        listed = json.loads(run(["claude", "agents", "--json"]))
-    except (CheckError, json.JSONDecodeError):
-        return []
-    return [entry.get("id") or entry.get("sessionId") for entry in listed
-            if entry.get("kind") == "background" and (entry.get("startedAt") or 0) >= started_ms]
 
 
 def prompt_box_text(address: str) -> str | None:
@@ -113,14 +111,12 @@ def prompt_box_text(address: str) -> str | None:
 def exit_session(agent: dict) -> None:
     """Type /exit into the session and wait for it to leave its terminal.
 
-    A suggestion Claude Code shows in the box gives way to typed keys, and a
-    draft does not, so the box holds exactly the command only when there was
-    no draft.
+    Typed keys add to a draft, so the box holds exactly the command only when
+    there was no draft.
     """
     address = agent["address"]
     if prompt_box_text(address) is None:
         raise Refused(f"terminal {address} shows no prompt box, so {EXIT_COMMAND} was not typed")
-    asked_at_ms = time.time() * 1000
     run(["hc", "keys", address, *EXIT_COMMAND])
     typed = prompt_box_text(address)
     if typed != EXIT_COMMAND:
@@ -138,10 +134,6 @@ def exit_session(agent: dict) -> None:
         screen = fleet.read_screen(address).strip()[-800:]
         raise CheckError(f"the session in terminal {address} did not exit within {SECONDS_TO_WAIT_FOR_EXIT} seconds. "
                          f"Its screen:\n{screen}")
-    copies = background_copies_since(asked_at_ms)
-    if copies:
-        print(f"Claude Code moved a copy of the old session to the background: {', '.join(copies)}. "
-              f"Ask the user before stopping it with `claude stop <id>`.")
 
 
 def send_bare_text(address: str, text: str) -> None:
@@ -171,15 +163,17 @@ def start_in(address: str, domain: str, cwd: str, label: str, parent: str | None
     terminal = json.loads(run(["hc", "get", address, "--json"]))
     labels = terminal.get("labels") or {}
     eff_parent = parent if parent is not None else valid_parent(labels.get("fleet.parent"))
-    program = [fleet.CLAUDE, "--name", label, f"/coordinator {domain}"]
+    program, session = coordinator_program(domain, label)
     effective = config.effective_config(domain)
     herdr_cfg = effective["herdr"]
-    lbls = coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=eff_parent)
+    lbls = {**coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=eff_parent),
+            "fleet.session": session, "fleet.agent": fleet.PI}
     if terminal.get("state") == "live":
         at_a_shell = (listed(address) or {}).get("agent") in SHELLS
         if not at_a_shell:
             raise Refused(f"terminal {address} is not at a shell prompt, so a command typed there would go to its program")
-        run(["hc", "label", address, *(f"{k}={v}" for k, v in lbls.items())])
+        # Clear the old session's pi.session label: the new session's extension sets it again.
+        run(["hc", "label", address, *(f"{k}={v}" for k, v in {**lbls, "pi.session": ""}.items())])
         send_bare_text(address, f"cd {shlex.quote(cwd)} && {shlex.join(program)}")
         if herdr_cfg["split_inbox"]:
             open_inbox_panel(address, split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])
@@ -211,11 +205,11 @@ def report_started(address: str, domain: str, tab: str | None = None) -> None:
             raise CheckError(trust_screen_message(address, tab))
         time.sleep(POLL_SECONDS)
     if not agent or not fleet.session_of(agent):
-        raise CheckError(f"no Claude Code session showed in terminal {address} within {SECONDS_TO_WAIT_FOR_START} "
+        raise CheckError(f"no pi session showed in terminal {address} within {SECONDS_TO_WAIT_FOR_START} "
                          f"seconds. Read it with `hc read {address}` before anything else")
     session = fleet.session_of(agent)
     print(f"{domain} coordinator: new session {session[:8]} in terminal {address}, {agent['status']}, "
-          f"Claude Code {fleet.claude_code_version(session)}")
+          f"pi {fleet.pi_version()}")
     regrouped, failed = regroup_delegates(domain, address)
     if regrouped:
         noun = "delegate" if len(regrouped) == 1 else "delegates"
@@ -295,11 +289,13 @@ def main() -> int:
                                  "terminal in that space; this terminal has none")
             effective = config.effective_config(domain)
             herdr_cfg = effective["herdr"]
-            labels = coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=parent)
+            program, session = coordinator_program(domain, label)
+            labels = {**coordinator_labels(domain, label, pin=herdr_cfg["pin_coordinator"], parent=parent),
+                      "fleet.session": session, "fleet.agent": fleet.PI}
             terminal = fleet.launch(
                 name=None, cwd=cwd, tab_label=label,
                 space=space, labels=labels,
-                program=[fleet.CLAUDE, "--name", label, f"/coordinator {domain}"], parent=None,
+                program=program, parent=None,
             )
             if herdr_cfg["split_inbox"]:
                 open_inbox_panel(terminal["address"], split_inbox=herdr_cfg["split_inbox"], inbox_mode=effective["inbox"])

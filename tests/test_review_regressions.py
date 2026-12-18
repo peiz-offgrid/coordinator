@@ -77,7 +77,7 @@ class TestSweepRegressions(unittest.TestCase):
 
         self.sb.write_stub("hc", """
 if [ "$1" = "ls" ]; then
-  echo '{"terminals":[{"address":"t7","name":"mystery","agent":"claude-code","status":{"state":"idle"}}]}'
+  echo '{"terminals":[{"address":"t7","name":"mystery","agent":"pi","status":{"state":"idle"}}]}'
   exit 0
 fi
 if [ "$1" = "get" ]; then
@@ -133,13 +133,13 @@ class TestEndAndResumeRegressions(unittest.TestCase):
         delegate_dir.mkdir()
         coord = {
             "address": "t1", "name": None, "status": "idle", "status_since": None, "still_running": "",
-            "turn": 1, "cwd": str(self.sb.root), "parent": None, "session": "coord-1", "program": "claude",
+            "turn": 1, "cwd": str(self.sb.root), "parent": None, "session": "coord-1", "program": "pi",
             "role": "coordinator", "domain": "demo", "task": None, "brief": None, "model": None, "effort": None,
             "runtime": "herdr", "tab_label": "Demo", "space": "sp1", "tab": "tab1", "inbox_asks": 0, "inbox_status": "",
         }
         agent = {
             "address": "t7", "name": "d1", "status": "idle", "status_since": None, "still_running": "",
-            "turn": 1, "cwd": str(delegate_dir), "parent": "t1", "session": "new-sess-1111", "program": "claude",
+            "turn": 1, "cwd": str(delegate_dir), "parent": "t1", "session": "new-sess-1111", "program": "pi",
             "role": None, "domain": "demo", "task": "new task", "brief": None, "model": None, "effort": None,
             "runtime": "herdr", "tab_label": "demo [new task]", "space": "sp1", "tab": "tab2", "inbox_asks": 0, "inbox_status": "",
         }

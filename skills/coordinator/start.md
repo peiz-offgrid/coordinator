@@ -20,51 +20,32 @@ cap check in [fleet.md](fleet.md) and sets the labels it describes.
    worktree and a folder outside Git need neither.
 2. Brief: write it from brief.md into the worktree's `.scratch/BRIEF.md`.
 3. Start it:
-   `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <brief path> --model <sonnet|opus|fable> [--effort <low|medium|high|xhigh|max>]`.
-   For a Codex delegate pass `--agent codex` instead of the Claude Code
-   options:
-   `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <brief path> --agent codex [--model <Codex model>]`.
-   It runs the cap check, starts Claude Code or Codex in a new terminal named
-   `<name>` with the brief as its first message, and opens the tab
+   `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <brief path> [--model <provider/model>] [--thinking <off|minimal|low|medium|high|xhigh|max>]`.
+   It runs the cap check, starts pi in a new terminal named `<name>` with
+   `--session-id <id>` and the brief as its first message, and opens the tab
    "<domain> [<task>]". The terminal is your child, so the app lists the
    delegate under you, and it keeps running when your session ends. What it
-   adds to the brief is in brief.md. Choose the agent, Claude Code or Codex,
-   and the model for each task in this order. Use the agent and model the
-   user asked for. Otherwise use the ones the user suggested for that kind
-   of work. When the user named only one of them, use it and choose the
-   other by the rule below. When the user named neither, start Claude Code
-   and pick the model from the brief, with no default. Pick the cheapest
-   model that will do this task well. A brief that settles what to build
-   and how to check it needs less than one that leaves design, ambiguous
-   requirements or a hard diagnosis to the delegate. Say in one line why
-   you chose the agent and model, in the reply that names the tab. Pass
-   `fable` or `--effort` only when the user names them: without `--effort`
-   the delegate runs at the effort in their Claude Code settings. Every
-   Claude Code delegate also gets the config's `delegate_claude_args`, such
-   as `["--autocompact", "300000"]` to compact earlier and keep each
-   response cheaper, and every delegate gets the environment variables in
-   the config's `delegate_env`.
-
-   The models differ by agent. Claude Code takes `sonnet`, `opus` or `fable`,
-   and `--model` is required. Codex takes any model name Codex accepts, passed
-   as `codex -m <model>`. Without `--model` it runs Codex's own default. A
-   Codex delegate takes no `--effort` and no `delegate_claude_args`. It runs
-   `codex --no-daemon`, so its commands run in its own terminal.
-   `delegate_end.py` ends it, and measures how long it has been
-   quiet from its last status change. It resumes it with `--resume` when the
-   Codex session hook in SETUP.md recorded its session id, as the
-   `codex.session` label. Without the hook, resume it with `codex resume` in
-   its folder.
+   adds to the brief is in brief.md. Choose the model and thinking level for
+   each task in this order. Use the ones the user asked for. Otherwise use
+   the ones the user suggested for that kind of work. When the user named
+   neither, pick from the brief: the cheapest model that will do this task
+   well, from those `pi --list-models` shows. A brief that settles what to
+   build and how to check it needs less than one that leaves design,
+   ambiguous requirements or a hard diagnosis to the delegate. Without
+   `--model` the delegate runs pi's default model, and without `--thinking`
+   pi's default thinking level. Say in one line why you chose the model, in
+   the reply that names the tab. Every delegate also gets the config's
+   `delegate_pi_args`, such as `["--thinking", "medium"]`, and the
+   environment variables in the config's `delegate_env`.
 4. Write the handle the script prints in the task's item in Open. It holds
    the name, terminal address, tab label, worktree, branch, session id and
    model.
 5. Confirm it started: `hc get <name>` shows `working`. When it does not
    within a minute, read the terminal with `hc read <name>`. A dialog is the
    user's: name the tab. Start the next delegate only after this one shows
-   `working`, so the next cap check counts it. When a new delegate stops on a
-   screen that waits for the user before it starts, `delegate_start.py` types
-   nothing, prints the tab and the screen, and exits 3. For Claude Code that
-   is the folder trust screen in a new worktree, "Quick safety check". For
-   Codex it is "Trust this folder?", "Hooks need review" or "Update
-   available!". It still prints the handle: write it in Open, and tell the
+   `working`, so the next cap check counts it. When a new delegate stops on
+   pi's "Trust project folder?" screen, which pi shows for a folder with
+   project resources such as `.pi/extensions` and no saved decision,
+   `delegate_start.py` types nothing, prints the tab and the screen, and
+   exits 3. It still prints the handle: write it in Open, and tell the
    user which tab waits on them.

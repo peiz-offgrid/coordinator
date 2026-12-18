@@ -60,7 +60,7 @@ def ended_record_rows():
 
 def prune_ended(args):
     for path, record, why in finished_ended_records():
-        program = record.get("program") or "claude"
+        program = record.get("program") or "pi"
         line = f"{record.get('name', '?')} of {record.get('domain', '?')}, {program} session {record['session']} · {why}"
         if args.list:
             print(line)
