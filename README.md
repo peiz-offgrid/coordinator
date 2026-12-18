@@ -84,7 +84,7 @@ and download the Herdr app from [herdr.dev](https://herdr.dev).
 ## Install
 
 ```sh
-git clone -b pi https://github.com/geminionepl/coordinator.git ~/src/pi-coordinator
+git clone -b pi https://github.com/peiz-offgrid/coordinator.git ~/src/pi-coordinator
 ~/src/pi-coordinator/install.sh
 ```
 
