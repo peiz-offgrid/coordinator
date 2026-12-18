@@ -192,7 +192,11 @@ class TestHcEventStream(unittest.TestCase):
         stream = watch_events.HcEventStream(domain="demo", backoff_base=5.0)
         try:
             with mock.patch.dict(os.environ, self.sb.env()):
-                self.assertFalse(stream.ensure_connected())
+                if stream.ensure_connected():
+                    # A slow launch can still be pending after the snapshot probe. EOF then asks for one reconcile.
+                    self.assertFalse(stream.connected)
+                    self.assertTrue(stream.wait(5.0))
+                    self.assertFalse(stream.ensure_connected())
                 self.assertFalse(stream.connected)
                 self.assertFalse(stream.wait(0.02))
         finally:
