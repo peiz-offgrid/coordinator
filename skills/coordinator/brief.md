@@ -8,6 +8,10 @@ report headings the brief lacks (to the end of its own "Report" section, or
 else by appending the Report section below), and starts the delegate
 with one line: "Read `<path>` and do what it says."
 
+This is the full brief, for a change that needs its own decisions and stop
+points. Work that several delegates share, or that a project's worker
+prompt already describes, gets a short brief instead: see start.md, step 2.
+
 Fill every heading. Quote the user where they decided something, so the
 delegate neither asks again nor widens it.
 

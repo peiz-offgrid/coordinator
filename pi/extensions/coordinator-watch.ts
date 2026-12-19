@@ -22,6 +22,11 @@ const FINAL = /^(stopped|owner gone|no agent |no notes |old state |locked |no fl
 // Lines after which the watch should simply run again, after a pause.
 const RETRY = /^(blind |parent gone)/;
 const RETRY_DELAY_MS = 60_000;
+// Tools a coordinator session runs without: its notes are its tracker, and each extra tool call costs a turn.
+// COORDINATOR_HIDDEN_TOOLS replaces the list, comma-separated; empty keeps every tool.
+const HIDDEN_TOOLS = (process.env.COORDINATOR_HIDDEN_TOOLS ?? "todo").split(",").map((name) => name.trim())
+	.filter(Boolean);
+const COORDINATOR_PROMPT = /^\s*(?:\/skill:coordinator\b|<skill name="coordinator"[\s>])/;
 const FAST_FAILURE_MS = 10_000;
 const MAX_FAST_FAILURES = 3;
 
@@ -89,6 +94,15 @@ export default function (pi: ExtensionAPI) {
 	// While the session runs a turn, event lines wait here. Delivered as soon as they arrive, they would queue behind
 	// the turn anyway, and by then the turn may have handled them: they are checked again when the session settles.
 	let busy = false;
+	// This session runs the coordinator skill: from its prompt, or its terminal's labels when resumed.
+	let coordinatorSession = false;
+
+	function hideTools() {
+		if (!coordinatorSession || !HIDDEN_TOOLS.length) return;
+		const active = pi.getActiveTools();
+		const kept = active.filter((name) => !HIDDEN_TOOLS.includes(name));
+		if (kept.length !== active.length) pi.setActiveTools(kept);
+	}
 	const held: string[] = [];
 
 	function setStatus(text: string | undefined) {
@@ -237,15 +251,23 @@ export default function (pi: ExtensionAPI) {
 		ctxRef = ctx;
 		sessionId = ctx.sessionManager.getSessionId() ?? "";
 		await labelSession();
+		const claimedDomain = await coordinatorDomain();
+		if (claimedDomain) coordinatorSession = true;
 		// Arm again after /reload, or when this session is resumed, if it was armed when it stopped.
 		if (event.reason === "new" || event.reason === "fork") return;
 		const saved = ctx.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === ENTRY)
 			.map((entry) => (entry as { data?: Saved }).data).pop();
 		if (!saved?.armed || !saved.args) return;
-		const domain = await coordinatorDomain();
-		if (saved.args.domain && domain !== saved.args.domain) return;
+		if (saved.args.domain && claimedDomain !== saved.args.domain) return;
 		const result = start(saved.args);
 		ctx.ui.notify(`coordinator-watch: ${result}`, "info");
+	});
+
+	pi.on("before_agent_start", async (event) => {
+		if (!coordinatorSession && event.messageType === "user" && COORDINATOR_PROMPT.test(event.prompt ?? "")) {
+			coordinatorSession = true;
+		}
+		hideTools();
 	});
 
 	pi.on("agent_start", async () => {
@@ -309,6 +331,8 @@ export default function (pi: ExtensionAPI) {
 				setStatus(undefined);
 				text = "disarmed";
 			} else {
+				coordinatorSession = true;
+				hideTools();
 				const args: WatchArgs = { domain: params.domain, agents: params.agents, prs: params.prs };
 				if (!args.domain && !args.agents?.length && !args.prs?.length) args.domain = await coordinatorDomain();
 				await stop();

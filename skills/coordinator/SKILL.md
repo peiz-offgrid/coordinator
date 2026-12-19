@@ -24,7 +24,7 @@ Read a file only when its moment comes, and only that file.
 |---|---|
 | A domain with no notes yet, or text that must outlive the turn | notes.md |
 | A `rule ·` or `OVER` line about the notes, or a trim | notes-trim.md |
-| Starting your first delegate this session | start.md, brief.md |
+| Starting your first delegate this session | start.md (brief.md only for a full brief) |
 | A `settled` or `report` line, or a delegate's task is done | settled.md |
 | A `slot free`, `due`, `issue`, `pr`, `main red` or `main green` line | watch-events.md |
 | Any other watcher line, or arming with a list | watch.md |
@@ -38,8 +38,9 @@ Read a file only when its moment comes, and only that file.
 | Your terminal has a `fleet.parent` label | meta.md |
 | The sweep lists anything but KEEP | the fleet-sweep skill |
 
-Do not read `hc --skill`, the herdr skill, a subagent skill or any script's
-source unless a script fails. The notes are your tracker: keep no todo list.
+Do not read `hc --skill`, the herdr skill, the fleet-sweep skill, a subagent
+skill or any script's source unless a script fails or a row above sends
+you there. The notes are your tracker: keep no todo list.
 While the watcher is armed, do not poll `hc ls`, the status or the sweep:
 end your turn, and the watcher wakes you.
 
@@ -49,10 +50,10 @@ end your turn, and the watcher wakes you.
    fleet's status and the watcher's state, claims this terminal, and sweeps
    the Git checkouts the domain owns. Follow each `WARNING` and `OVER` line
    first.
-2. A domain with no notes: name what it **owns** and what is **adjacent**
-   (depended on, not owned), asking once when unclear, and create the notes
-   as notes.md shows, owned repos by path first, then a line starting
-   `Adjacent`.
+2. A new domain: the script creates empty notes. Write in its Boundary what
+   the domain **owns**, repos by path, then a line starting `Adjacent` for
+   what it depends on but does not own (ask once when unclear), and the
+   request in Open.
 3. Match the delegates the status lists against the handles in Open. End
    those quiet for a day (recover.md). For each Git checkout the domain
    owns, note uncommitted work, the user's open PRs and failing checks.
@@ -88,8 +89,16 @@ request for these tabs and worktrees.
 
 - One worktree per delegate in a Git repo; a domain outside Git uses its
   own folder. Two delegates that would touch the same files run in turn.
-- Write the brief from brief.md. Delegates that split one job share one
-  instructions file; each brief names only its share.
+- **Read only enough to split the work**: the list of items and what
+  separates them, such as task ids. What each item needs, the delegate
+  reads itself.
+- **Write as little as the delegate needs.** When the project already has
+  a worker prompt, or several delegates split one job, point them at that
+  one file and give each a brief of a few lines: its item, its scope, what
+  to report. `--brief-text` and `--instructions`, or a `--batch` file with
+  a shared `instructions`, write those briefs for you. Write a full brief
+  from brief.md only for a change that needs its own decisions and stop
+  points.
 - Start several at once with `delegate_start.py --batch <file>`. The
   script waits until each runs, refuses a model pi does not list, and
   closes one that fails at start. Pass `--model` or `--thinking` only when

@@ -4,11 +4,20 @@ Start a delegate in its own Herdr app tab, listed under its coordinator.
 
   delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <path> [--model <pi model>] [--thinking <level>]
   delegate_start.py <name> --task "<task>" --cwd <worktree> --resume <session id> [--model <pi model>] [--thinking <level>]
+  delegate_start.py <name> --task "<task>" --cwd <folder> --brief-text "<a few lines>" [--instructions <shared file>]
   delegate_start.py --batch <file.json>
 
+--brief-text writes a short brief for you, to <notes_dir>/briefs/<name>/BRIEF.md
+(with a time suffix when that folder is taken), headed by the task and, with
+--instructions, by a line telling the delegate to read that shared file
+first. Use it when the delegates share one instructions file, or the project
+already has a worker prompt, so each brief only names its share.
+
 --batch starts several new delegates at once. The file is a JSON list of
-objects with the keys name, task, cwd and brief, and optionally model,
-thinking and in_main_checkout. Each start runs as above, in parallel; their
+objects with the keys name, task, cwd, and brief or brief_text, and
+optionally instructions, model, thinking and in_main_checkout; or an object
+{"instructions": <shared file>, "delegates": [...]} whose instructions every
+delegate without its own gets. Each start runs as above, in parallel; their
 cap checks and launches take turns, so each check counts the ones before
 it. It prints each start's output, then one line per delegate, and exits
 with the highest exit status among them.
@@ -87,6 +96,7 @@ import fleet  # noqa: E402
 import live_without_status  # noqa: E402
 from brief_additions import add_report_section  # noqa: E402
 from fleet import CheckError  # noqa: E402
+from notes_files import NOTES_DIR  # noqa: E402
 from restart_screen import TRUST_SCREEN_MARKERS  # noqa: E402
 
 WAITS_ON_THE_USER = 3
@@ -167,15 +177,38 @@ def start_lock():
     return handle
 
 
+def write_brief(name: str, task: str, text: str, instructions: str | None) -> str:
+    """Write a short brief under <notes_dir>/briefs/<name>/, or a fresh folder beside it when that one is taken,
+    since a report left in it would read as this delegate's."""
+    folder = NOTES_DIR / "briefs" / name
+    if folder.exists() and any(folder.iterdir()):
+        folder = folder.with_name(f"{name}-{dt.datetime.now().strftime('%y%m%d-%H%M%S')}")
+    folder.mkdir(parents=True, exist_ok=True)
+    lead = f"Read {instructions} first and follow it. This brief names your share.\n\n" if instructions else ""
+    path = folder / "BRIEF.md"
+    path.write_text(f"# Brief: {task}\n\n{lead}{text.strip()}\n")
+    return str(path)
+
+
 def run_batch(path: str) -> int:
     try:
-        entries = json.loads(Path(path).expanduser().read_text())
+        loaded = json.loads(Path(path).expanduser().read_text())
+        shared = None
+        if isinstance(loaded, dict):
+            shared, loaded = loaded.get("instructions"), loaded.get("delegates")
+        entries = loaded
         if not isinstance(entries, list) or not entries:
             raise ValueError("it holds no list of delegates")
         for entry in entries:
-            missing = [key for key in ("name", "task", "cwd", "brief") if not (isinstance(entry, dict) and entry.get(key))]
+            if not isinstance(entry, dict):
+                raise ValueError(f"an entry is not an object: {entry}")
+            missing = [key for key in ("name", "task", "cwd") if not entry.get(key)]
+            if not (entry.get("brief") or entry.get("brief_text")):
+                missing.append("brief or brief_text")
             if missing:
                 raise ValueError(f"an entry lacks {', '.join(missing)}: {entry}")
+            if shared and entry.get("brief_text") and not entry.get("instructions"):
+                entry["instructions"] = shared
     except (OSError, ValueError) as error:
         print(f"delegate_start: could not read the batch {path}: {error}", file=sys.stderr)
         return 2
@@ -186,7 +219,10 @@ def run_batch(path: str) -> int:
     children = []
     for entry in entries:
         argv = [sys.executable, os.path.abspath(sys.argv[0]), entry["name"], "--task", entry["task"],
-                "--cwd", entry["cwd"], "--brief", entry["brief"],
+                "--cwd", entry["cwd"],
+                *(["--brief", entry["brief"]] if entry.get("brief") else ["--brief-text", entry["brief_text"]]),
+                *(["--instructions", entry["instructions"]] if entry.get("brief_text") and entry.get("instructions")
+                  else []),
                 *(["--model", entry["model"]] if entry.get("model") else []),
                 *(["--thinking", entry["thinking"]] if entry.get("thinking") else []),
                 *(["--in-main-checkout"] if entry.get("in_main_checkout") else [])]
@@ -238,6 +274,8 @@ def main() -> int:
     parser.add_argument("--cwd", help="the delegate's worktree, or the domain's folder when it has no repo")
     parser.add_argument("--batch", metavar="FILE", help="start the delegates this JSON list names, in parallel")
     parser.add_argument("--brief", help="path to the brief the delegate reads first")
+    parser.add_argument("--brief-text", help="a short brief to write for it, instead of --brief")
+    parser.add_argument("--instructions", help="with --brief-text: a shared file the delegate reads first")
     parser.add_argument("--model", help="a pi model pattern, such as anthropic/claude-sonnet-5-5, for a new delegate "
                                         "or a resumed one that finished no turn yet; without it, pi's default")
     parser.add_argument("--thinking", "--effort", dest="thinking", choices=fleet.PI_THINKING_LEVELS,
@@ -252,16 +290,27 @@ def main() -> int:
         return run_batch(args.batch)
     if not (args.name and args.task and args.cwd):
         parser.error("a start needs <name>, --task and --cwd, or --batch <file>")
-    if args.resume and args.brief:
-        parser.error("--resume takes an existing session, not --brief")
-    if not args.resume and not args.brief:
-        parser.error("for a new delegate pass --brief; for an existing one pass --resume <session id>")
+    if args.brief and args.brief_text:
+        parser.error("pass --brief or --brief-text, not both")
+    if args.instructions and not args.brief_text:
+        parser.error("--instructions goes with --brief-text")
+    if args.resume and (args.brief or args.brief_text):
+        parser.error("--resume takes an existing session, not a brief")
+    if not args.resume and not (args.brief or args.brief_text):
+        parser.error("for a new delegate pass --brief or --brief-text; for an existing one pass --resume <session id>")
 
     try:
         herd = fleet.Fleet()
         domain = assignments.validate_safe_id(herd.own_domain(), "domain")
         coordinator = herd.coordinator_of(domain)
         cwd = os.path.realpath(os.path.expanduser(args.cwd))
+        if args.brief_text:
+            if args.instructions and not os.path.isfile(os.path.expanduser(args.instructions)):
+                raise CheckError(f"no instructions file at {args.instructions}")
+            if fleet.find_agent(herd.agents, args.name):
+                raise CheckError(f"a live agent is already named {args.name}")
+            instructions = os.path.realpath(os.path.expanduser(args.instructions)) if args.instructions else None
+            args.brief = write_brief(args.name, args.task, args.brief_text, instructions)
         brief = os.path.realpath(os.path.expanduser(args.brief)) if args.brief else None
         if not os.path.isdir(cwd):
             raise CheckError(f"no folder at {cwd}")

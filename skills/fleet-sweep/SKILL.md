@@ -1,6 +1,7 @@
 ---
 name: fleet-sweep
-description: Clean up after a coordinator's fleet. Finds and removes finished delegates' tabs, worktrees, branches and processes, and asks the user about the rest. Use at a coordinator's start, after compaction or a restart, when a delegate settles or a PR merges, and before each status reply.
+description: >-
+  Clean up after a coordinator's fleet in Git repos: removes finished delegates' worktrees, branches, tabs and processes, and asks the user about the rest. A coordinator reads it only when its sweep report lists a row other than KEEP, or when a delegate's task in a Git checkout is finished. Its start script already runs the report: do not read this skill at start.
 ---
 
 # Fleet sweep

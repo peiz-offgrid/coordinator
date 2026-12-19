@@ -55,7 +55,10 @@ async function load() {
 	const handlers = {};
 	const sent = [];
 	let tool;
+	let active = ["read", "bash", "todo", "coordinator_watch"];
 	const pi = {
+		getActiveTools: () => [...active],
+		setActiveTools: (names) => (active = [...names]),
 		on: (name, fn) => (handlers[name] = fn),
 		registerTool: (t) => (tool = t),
 		registerCommand: () => {},
@@ -64,7 +67,7 @@ async function load() {
 	};
 	(mod.default ?? mod)(pi);
 	const ctx = { hasUI: false, ui: { setStatus() {}, notify() {} } };
-	return { handlers, sent, tool, ctx };
+	return { handlers, sent, tool, ctx, active: () => active };
 }
 
 const until = async (check, ms = 5000) => {
@@ -100,4 +103,16 @@ test("lines that arrive while the session is idle wake it at once", { skip: !usa
 	await until(() => sent.length === 1);
 	assert.match(sent[0], /^fleet_watch.py woke you:\nsettled solo done/);
 	await handlers.session_shutdown({}, ctx);
+});
+
+test("a coordinator session runs without the todo tool; other sessions keep it", { skip: !usable }, async () => {
+	sandbox([], {});
+	const plain = await load();
+	await plain.handlers.before_agent_start({ messageType: "user", prompt: "fix the build" }, plain.ctx);
+	assert.ok(plain.active().includes("todo"));
+
+	const coordinator = await load();
+	const prompt = '<skill name="coordinator" location="/x/SKILL.md">\n# Coordinator\n</skill>\n\ndida';
+	await coordinator.handlers.before_agent_start({ messageType: "user", prompt }, coordinator.ctx);
+	assert.deepEqual(coordinator.active(), ["read", "bash", "coordinator_watch"]);
 });

@@ -18,7 +18,12 @@ cap check in [fleet.md](fleet.md) and sets the labels it describes.
    domain that works in a shared main checkout on purpose, such as a dotfiles
    repo or a notes folder inside one, passes `--in-main-checkout`. A linked
    worktree and a folder outside Git need neither.
-2. Brief: write it from brief.md into the worktree's `.scratch/BRIEF.md`.
+2. Brief: for work several delegates share, or that a project's worker
+   prompt already describes, pass `--brief-text "<its item, scope, what to
+   report>"` with `--instructions <that file>` instead of writing a file:
+   the script writes a short brief under `<notes_dir>/briefs/<name>/`.
+   Otherwise write a full brief from brief.md into the worktree's
+   `.scratch/BRIEF.md`.
 3. Start it:
    `<scripts>/delegate_start.py <name> --task "<task>" --cwd <worktree> --brief <brief path> [--model <provider/model>] [--thinking <off|minimal|low|medium|high|xhigh|max>]`.
    It runs the cap check, starts pi in a new terminal named `<name>` with
@@ -39,8 +44,10 @@ cap check in [fleet.md](fleet.md) and sets the labels it describes.
    seconds, such as on a model its provider refuses, the script closes the
    terminal, records nothing, prints pi's error and exits 4: fix the cause
    and start it again. To start several, write a JSON list of
-   `{"name", "task", "cwd", "brief"}` objects (optionally `model`, `thinking`,
-   `in_main_checkout`) and run `<scripts>/delegate_start.py --batch <file>`:
+   `{"name", "task", "cwd", "brief"}` objects, with `brief_text` in place of
+   `brief` for a short one (optionally `model`, `thinking`,
+   `in_main_checkout`), or `{"instructions": "<shared file>", "delegates":
+   [...]}`, and run `<scripts>/delegate_start.py --batch <file>`:
    they start in parallel, each cap check counts the ones before it, and
    one `next:` line ends the output. When a new delegate
    stops on pi's "Trust project folder?" screen, which pi shows for a folder

@@ -161,6 +161,36 @@ esac
         self.assertIn("next: write the handle of p1, p2 in Open", ran.stdout)
         self.assertEqual(len([line for line in self.calls.read_text().splitlines() if line.startswith("run ")]), 2)
 
+    def test_a_batch_with_shared_instructions_writes_short_briefs(self):
+        plain = self.sb.root / "notes-folder"
+        plain.mkdir()
+        shared = self.sb.root / "worker.md"
+        shared.write_text("# Worker\n")
+        taken = self.sb.backlog_dir / "briefs" / "p1"
+        taken.mkdir(parents=True)
+        (taken / "REPORT.md").write_text("old report\n")
+        self.write_hc({"address": "t2", "agent": "pi", "status": "working"}, make_terminal("t2", "d1", "demo", "working"))
+        batch = self.sb.root / "batch.json"
+        batch.write_text(json.dumps({"instructions": str(shared), "delegates": [
+            {"name": n, "task": f"task {n}", "cwd": str(plain), "brief_text": f"Dida task {n} only."}
+            for n in ("p1", "p2")]}))
+        ran = self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "--batch", str(batch),
+                                 env_extra={"HC_TERMINAL_ID": "t1"})
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        p2 = (self.sb.backlog_dir / "briefs" / "p2" / "BRIEF.md").read_text()
+        self.assertTrue(p2.startswith(f"# Brief: task p2\n\nRead {shared.resolve()} first and follow it."), p2)
+        self.assertIn("Dida task p2 only.", p2)
+        self.assertEqual((taken / "REPORT.md").read_text(), "old report\n")
+        fresh = [f for f in (self.sb.backlog_dir / "briefs").glob("p1-*/BRIEF.md")]
+        self.assertEqual(len(fresh), 1, ran.stdout)
+        self.assertIn("Dida task p1 only.", fresh[0].read_text())
+
+    def test_brief_text_and_brief_together_are_refused(self):
+        ran = self.sb.run_script(COORD_SCRIPTS / "delegate_start.py", "d1", "--task", "t", "--cwd", str(self.sb.root),
+                                 "--brief", str(self.brief), "--brief-text", "x", env_extra={"HC_TERMINAL_ID": "t1"})
+        self.assertEqual(ran.returncode, 2)
+        self.assertIn("not both", ran.stderr)
+
     def test_a_batch_entry_without_a_brief_starts_nothing(self):
         self.write_hc({"address": "t2", "agent": "pi", "status": "working"}, make_terminal("t2", "d1", "demo", "working"))
         batch = self.sb.root / "batch.json"
