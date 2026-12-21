@@ -78,6 +78,14 @@ function guideFor(lines: string[]): string {
 	return [...files].join(" and ");
 }
 
+// What a settled delegate most often needs besides its guide: the follow-up goes to it, and a finished one is ended.
+function settledHint(lines: string[]): string {
+	const settled = lines.some((line) => ["settled", "report"].includes(line.split(" ")[0]));
+	return settled
+		? " Send a follow-up on a delegate's result to that delegate, not a new one; end a delegate this turn once nothing from it waits on the user."
+		: "";
+}
+
 function describe(args: WatchArgs): string {
 	return argv(args).join(" ") || "(this terminal's domain)";
 }
@@ -116,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 	function wakeWithEvents(lines: string[]) {
 		if (!busy) {
 			wake(`fleet_watch.py woke you:\n${lines.join("\n")}\n` +
-				`next: handle each line as ${guideFor(lines)} says. The watcher is already armed again: do not arm it.`);
+				`next: handle each line as ${guideFor(lines)} says.${settledHint(lines)} The watcher is already armed again: do not arm it.`);
 			return;
 		}
 		for (const line of lines) if (!held.includes(line)) held.push(line);
@@ -152,7 +160,7 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		wake(`While you were busy, fleet_watch.py saw:\n${lines.join("\n")}\n` +
-			`next: skip any line your last turn already handled, and handle the rest as ${guideFor(lines)} says. ` +
+			`next: skip any line your last turn already handled, and handle the rest as ${guideFor(lines)} says.${settledHint(lines)} ` +
 			"The watcher is already armed again: do not arm it.");
 	}
 

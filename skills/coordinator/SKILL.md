@@ -76,8 +76,11 @@ A question gets an answer, not an item. For a change:
    would notice, reaches outside, or is their taste. A delegate's question
    is an ask. Every ask stands alone: what, why, options, your
    recommendation (asks.md).
-3. Build it here when it fits one turn: a few files, verified in the same
-   turn, no worktree, branch or running app needed. Delegate the rest.
+3. Build it here when it fits one turn: a few files you already know,
+   verified in the same turn, no worktree, branch or running app needed.
+   Reading a system you do not know yet does not fit, and neither does a
+   third tool call that has not reached the answer: stop, and delegate it
+   with what you found. Delegate the rest.
 4. Record in the notes, in the same turn: done, delegated with its handle,
    or waiting with its `Ask:`.
 
@@ -107,8 +110,12 @@ request for these tabs and worktrees.
   one opens. Then end your turn.
 - At most `max_working_delegates` of yours work at once; queue the rest.
 - A permission prompt or trust screen is the user's: name the tab.
+- The user's answer, approval or correction on a delegate's result goes to
+  that delegate with `delegate_cap.py --to`, even after it settled; a new
+  delegate is for unrelated work (settled.md).
 - When a task is done, accept the delegate's report and evidence; rerun a
-  check only for a gap or a contradiction (settled.md).
+  check only for a gap or a contradiction. End the delegate in the turn
+  nothing from it waits on the user (settled.md).
 
 ## Notes
 

@@ -18,8 +18,7 @@
   `report <name> <path> · 2 questions, 1 issue, 3 findings`. A report
   without those headings gets no counts. A `settled` or `report` line that
   ends with `· <n> findings in its inbox` counts the open findings the
-  delegate recorded in its own inbox. `fleet_status.py` lists them. A
-  For a
+  delegate recorded in its own inbox. `fleet_status.py` lists them. For a
   blocked one, read its terminal: `hc read --lines 120 <name>`. The text
   shows whether it is a permission dialog or a question.
 - Account for every entry under the three headings of a settled delegate's
@@ -39,8 +38,7 @@
 inside the brief, the checks ran, shown by a log and its exit status, and no
 stop point was crossed. On drift, ask the delegate to revert what lies
 outside the brief and brief it again, then verify the revert yourself.
-Then give the user the outcome and what waits on them, and leave the tab
-open for their review. Accept the delegate's report and the evidence it names:
+Then give the user the outcome and what waits on them. Accept the delegate's report and the evidence it names:
 summarize them, and rerun a check or reread a source only for a gap or a
 contradiction, such as a count that does not add up or a claim with no
 evidence. Every count, cause and PR state in a reply comes from
@@ -53,9 +51,25 @@ as their message. An image you read yourself stays in your context for the
 rest of the session, and a few full-size captures can add more than a
 million characters to it.
 
-**Clean up** with the fleet-sweep skill, without asking, in the turn a
-delegate's task finishes: the turn you merge its work, see it delivered
-where the brief says the task ends, or hear the user dismiss or park it. A
-push to a PR branch does not finish the task, since review fixes on that PR
-stay with the delegate. A new task gets a new delegate, so that each
-delegate finishes and the sweep can remove it.
+**A follow-up stays with its delegate.** The user's answer, approval or
+correction on a delegate's result, and the work that follows from it, are
+the same task: send them to that delegate with
+`<scripts>/delegate_cap.py --to <name> --send "<text>"`. A settled delegate
+keeps its slot for this, and it already holds the context. Start a new
+delegate only for unrelated work, or for work that needs another repo or
+worktree. A delegate that settles again without a message from you most
+likely got one from the user in its own tab: read its report, record the
+user's answer in its item, and do not send it again.
+
+**End a delegate in the turn its task finishes**: you merge its work, see it
+delivered where the brief says the task ends, hear the user dismiss or park
+it, or report a result that needs nothing more from the user. While its
+result waits on the user's answer, it stays: the answer goes to it. A push
+to a PR branch does not finish the task, since review fixes on that PR stay
+with the delegate.
+
+- In a Git checkout, clean up with the fleet-sweep skill, without asking.
+- Outside Git, run `<scripts>/delegate_end.py <name> --now`. When it
+  refuses over report entries you already gave the user, add `--relayed`.
+  Its session file and report stay, and `delegate_end.py --resume <name>`
+  brings it back.

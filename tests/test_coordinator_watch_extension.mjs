@@ -102,6 +102,18 @@ test("lines that arrive while the session is idle wake it at once", { skip: !usa
 	await tool.execute("1", { action: "arm", domain: "demo" }, undefined, undefined, ctx);
 	await until(() => sent.length === 1);
 	assert.match(sent[0], /^fleet_watch.py woke you:\nsettled solo done/);
+	assert.match(sent[0], /follow-up on a delegate's result to that delegate/);
+	assert.match(sent[0], /end a delegate this turn once nothing from it waits on the user/);
+	await handlers.session_shutdown({}, ctx);
+});
+
+test("a wake with no settled delegate carries no hint about ending one", { skip: !usable }, async () => {
+	sandbox(["slot free demo"], {});
+	const { handlers, sent, tool, ctx } = await load();
+	await tool.execute("1", { action: "arm", domain: "demo" }, undefined, undefined, ctx);
+	await until(() => sent.length === 1);
+	assert.match(sent[0], /watch-events\.md says\. The watcher/);
+	assert.doesNotMatch(sent[0], /end a delegate/);
 	await handlers.session_shutdown({}, ctx);
 });
 
