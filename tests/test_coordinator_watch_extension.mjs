@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +78,30 @@ const until = async (check, ms = 5000) => {
 		await new Promise((r) => setTimeout(r, 50));
 	}
 };
+
+test("only the parent labels its Herdr session", { skip: !usable }, async t => {
+	const previous = { ...process.env };
+	sandbox([], {});
+	const dir = dirname(process.env.COORDINATOR_SCRIPTS);
+	const socket = join(dir, 'core.sock');
+	const server = createServer();
+	t.after(() => {
+		server.close();
+		for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
+		Object.assign(process.env, previous);
+		rmSync(dir, { recursive: true, force: true });
+	});
+	await new Promise((resolve, reject) => server.once('error', reject).listen(socket, resolve));
+	writeFileSync(join(dir, 'bin', 'hc'), `#!/bin/sh\nif [ "$1" = label ]; then echo "$3" >> '${dir}/labels'; fi\n`);
+	Object.assign(process.env, { HC_TERMINAL_ID: 't1', HC_TERMINAL_SOCKET: socket });
+	const { handlers, ctx } = await load();
+	for (const [id, child, runner] of [['main','',''],['child','1',''],['runner','','123'],['both','1','123']]) {
+		Object.assign(process.env, { PI_SUBAGENT_CHILD: child, PI_SUBAGENT_RUNNER_PID: runner });
+		ctx.sessionManager = { getSessionId: () => id, getBranch: () => [] };
+		await handlers.session_start({ reason: 'startup' }, ctx);
+	}
+	assert.equal(readFileSync(join(dir, 'labels'), 'utf8'), 'pi.session=main\n');
+});
 
 test("lines that arrive mid-turn wait for the turn to settle, and stale ones are dropped", { skip: !usable }, async () => {
 	sandbox(["settled early error", "settled middle done", "report middle /tmp/REPORT.md"],

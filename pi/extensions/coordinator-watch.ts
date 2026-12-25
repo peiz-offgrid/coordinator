@@ -240,7 +240,8 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	async function labelSession() {
-		if (!inHerdr() || !sessionId) return;
+		// Detached runners inherit the parent's terminal, but do not own its session label.
+		if (process.env.PI_SUBAGENT_CHILD || process.env.PI_SUBAGENT_RUNNER_PID || !inHerdr() || !sessionId) return;
 		await hc(["label", process.env.HC_TERMINAL_ID as string, `pi.session=${sessionId}`]);
 	}
 
